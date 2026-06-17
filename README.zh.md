@@ -20,6 +20,7 @@ AI News Collector 会把公开 RSS/API、外部精选信号和 X builder 时间�
 - 把重复/相似内容作为引用源保留
 - 生成 AI 日报
 - 生成自媒体创作选题池
+- 生成信息源资产覆盖率报告
 
 ## 数据结构
 
@@ -80,6 +81,7 @@ python3 scripts/workflow.py --config examples/sources.yaml --mode full
 python3 scripts/collect.py --config examples/sources.yaml --mode daily
 python3 scripts/curate.py --config examples/sources.yaml
 python3 scripts/briefing.py --config examples/sources.yaml
+python3 scripts/source_coverage_report.py --registry ./examples/source_registry.yaml --db ./data/media_sources.sqlite
 python3 scripts/report_builder_activity.py --db ./data/media_sources.sqlite --days 7
 ```
 
@@ -104,6 +106,8 @@ project:
 | `x_builders` | 通过公开 RSS/Nitter 风格端点监控 X builder。 |
 
 AIHOT 是外部精选信号，不是本地 source of truth。长期建议把稳定来源迁移到 `source_registry.yaml`。
+
+`source_registry.yaml` 应作为信息源资产库维护，用来记录一手源、社交雷达源、媒体源、抓取方式、替代路径、成本等级和覆盖缺口。
 
 ## 平台兼容性
 

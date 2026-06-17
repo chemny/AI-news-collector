@@ -18,6 +18,11 @@ Downstream skills can read normalized `source_items` where `status = 'new'`, but
 
 The AI daily briefing is a view over `event_clusters`, not a separate skill.
 
+`source_registry.yaml` is the long-term information-source asset registry. Use
+it to manage first-party sources, X/social radar sources, media feeds, and
+external curated supplements. Run the source coverage report after collection
+when the user asks whether the owned source network is healthy or complete.
+
 ## Default Workflow
 
 1. Read the project config from `config/sources.yaml`.
@@ -42,6 +47,12 @@ For the combined self-media intelligence workflow, use:
 
 ```bash
 python scripts/workflow.py --config /path/to/config/sources.yaml --mode full
+```
+
+For source asset coverage:
+
+```bash
+python scripts/source_coverage_report.py --registry /path/to/source_registry.yaml --db /path/to/media_sources.sqlite --date YYYY-MM-DD
 ```
 
 ## Modes

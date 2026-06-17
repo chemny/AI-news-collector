@@ -372,6 +372,13 @@ def fetch_registry_sources(config: dict, keyword: str | None, window_start, wind
                     "is_primary_source": int(source.get("type") in {"official_blog", "blog", "changelog"}),
                     "registry_source_id": source.get("id"),
                     "registry_migration_status": source.get("migration_status"),
+                    "registry_source_group": source.get("source_group"),
+                    "registry_coverage_role": source.get("coverage_role"),
+                    "registry_fetch_method": source.get("fetch_method"),
+                    "registry_fallback_method": source.get("fallback_method"),
+                    "registry_cost_level": source.get("cost_level"),
+                    "registry_expected_frequency": source.get("expected_frequency"),
+                    "registry_criticality": source.get("criticality"),
                 }
             )
         items.extend(source_items)

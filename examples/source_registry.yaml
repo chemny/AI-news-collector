@@ -1,50 +1,490 @@
-version: 1
+version: 2
 
 policy:
-  default_enabled: true
-  default_priority: 1.0
-  default_reliability: 0.7
+  primary_strategy: owned_sources_first
+  external_curated_role: supplement_and_discovery
+  default_window_hours: 24
+  default_language: zh
+  target_mix:
+    owned_first_party: 0.7
+    social_radar: 0.2
+    external_curated: 0.1
 
 sources:
-  - id: openai-blog
-    name: OpenAI Blog
+  - id: openai-news
+    name: OpenAI 官网动态
+    source_group: frontier_ai_company
+    coverage_role: official_truth
     type: official_blog
     platform: web
+    company_id: openai
     urls:
       - https://openai.com/news/
+      - https://openai.com/index/
     rss: https://openai.com/news/rss.xml
-    priority: 1.4
-    reliability: 0.95
+    fetch_method: rss
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: daily
+    criticality: high
+    priority: 1.7
+    reliability: 0.9
     enabled: true
     migration_status: owned
     tags:
-      - OpenAI
-      - model
-      - product
+      - 模型发布
+      - 产品发布
 
-  - id: anthropic-news
-    name: Anthropic News
+  - id: anthropic-newsroom
+    name: Anthropic Newsroom
+    source_group: frontier_ai_company
+    coverage_role: official_truth
     type: official_blog
     platform: web
+    company_id: anthropic
     urls:
       - https://www.anthropic.com/news
-    rss: https://www.anthropic.com/news/rss.xml
+    rss: null
+    fetch_method: web_monitor
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: daily
+    criticality: high
+    priority: 1.7
+    reliability: 0.9
+    enabled: true
+    migration_status: owned
+    tags:
+      - 模型发布
+      - Agent
+
+  - id: anthropic-research
+    name: Anthropic Research
+    source_group: frontier_ai_company
+    coverage_role: official_truth
+    type: official_blog
+    platform: web
+    company_id: anthropic
+    urls:
+      - https://www.anthropic.com/research
+    rss: null
+    fetch_method: web_monitor
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: weekly
+    criticality: high
+    priority: 1.6
+    reliability: 0.9
+    enabled: true
+    migration_status: owned
+    tags:
+      - 论文研究
+      - 安全合规
+
+  - id: claude-blog
+    name: Claude Blog
+    source_group: frontier_ai_company
+    coverage_role: official_truth
+    type: official_blog
+    platform: web
+    company_id: anthropic
+    urls:
+      - https://claude.com/blog
+    rss: null
+    fetch_method: web_monitor
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: weekly
+    criticality: high
+    priority: 1.6
+    reliability: 0.88
+    enabled: true
+    migration_status: owned
+    tags:
+      - AI 编程
+      - Agent
+
+  - id: google-ai-blog
+    name: Google Blog AI
+    source_group: frontier_ai_company
+    coverage_role: official_truth
+    type: official_blog
+    platform: web
+    company_id: google
+    urls:
+      - https://blog.google/technology/ai/
+    rss: https://blog.google/rss/
+    fetch_method: rss
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: daily
+    criticality: high
+    priority: 1.6
+    reliability: 0.88
+    enabled: true
+    migration_status: owned
+    tags:
+      - 模型发布
+      - 产品发布
+
+  - id: google-developers-blog
+    name: Google Developers Blog
+    source_group: developer_ecosystem
+    coverage_role: official_truth
+    type: rss
+    platform: web
+    company_id: google
+    urls:
+      - https://developers.googleblog.com/
+    rss: https://developers.googleblog.com/feeds/posts/default
+    fetch_method: rss
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: weekly
+    criticality: medium
+    priority: 1.5
+    reliability: 0.85
+    enabled: true
+    migration_status: owned
+    tags:
+      - AI 编程
+      - MCP
+
+  - id: huggingface-blog
+    name: Hugging Face Blog
+    source_group: open_source_ecosystem
+    coverage_role: official_truth
+    type: rss
+    platform: web
+    company_id: huggingface
+    urls:
+      - https://huggingface.co/blog
+    rss: https://huggingface.co/blog/feed.xml
+    fetch_method: rss
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: weekly
+    criticality: medium
     priority: 1.4
-    reliability: 0.95
+    reliability: 0.82
+    enabled: true
+    migration_status: owned
+    tags:
+      - 开源项目
+      - 论文研究
+
+  - id: simon-willison
+    name: Simon Willison 博客
+    source_group: independent_builder
+    coverage_role: expert_signal
+    type: blog
+    platform: web
+    company_id: null
+    urls:
+      - https://simonwillison.net/
+    rss: https://simonwillison.net/atom/everything/
+    fetch_method: rss
+    fallback_method: manual_review
+    cost_level: free
+    expected_frequency: weekly
+    criticality: medium
+    priority: 1.3
+    reliability: 0.82
+    enabled: true
+    migration_status: owned
+    tags:
+      - AI 编程
+      - 技巧与观点
+
+  - id: techcrunch-ai
+    name: TechCrunch AI
+    source_group: media
+    coverage_role: media_signal
+    type: rss
+    platform: web
+    company_id: null
+    urls:
+      - https://techcrunch.com/category/artificial-intelligence/
+    rss: https://techcrunch.com/category/artificial-intelligence/feed/
+    fetch_method: rss
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: daily
+    criticality: medium
+    priority: 1.2
+    reliability: 0.72
+    enabled: true
+    migration_status: owned
+    tags:
+      - 行业动态
+
+  - id: ars-technica-ai
+    name: Ars Technica AI
+    source_group: media
+    coverage_role: media_signal
+    type: rss
+    platform: web
+    company_id: null
+    urls:
+      - https://arstechnica.com/tag/artificial-intelligence/
+    rss: https://feeds.arstechnica.com/arstechnica/technology-lab
+    fetch_method: rss
+    fallback_method: manual_review
+    cost_level: free
+    expected_frequency: weekly
+    criticality: low
+    priority: 1.1
+    reliability: 0.72
+    enabled: true
+    migration_status: owned
+    tags:
+      - 行业动态
+
+  - id: ithome
+    name: IT之家
+    source_group: china_media
+    coverage_role: media_signal
+    type: rss
+    platform: web
+    company_id: null
+    urls:
+      - https://www.ithome.com/
+    rss: https://www.ithome.com/rss/
+    fetch_method: rss
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: daily
+    criticality: medium
+    priority: 1.2
+    reliability: 0.68
+    enabled: false
+    migration_status: verify
+    tags:
+      - 中文科技媒体
+
+  - id: marktechpost
+    name: MarkTechPost
+    source_group: media
+    coverage_role: research_signal
+    type: rss
+    platform: web
+    company_id: null
+    urls:
+      - https://www.marktechpost.com/
+    rss: https://www.marktechpost.com/feed/
+    fetch_method: rss
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: daily
+    criticality: low
+    priority: 1.0
+    reliability: 0.6
     enabled: true
     migration_status: verify
     tags:
-      - Anthropic
-      - Claude
-      - Agent
+      - 论文研究
+
+  - id: openrouter-announcements
+    name: OpenRouter Announcements
+    source_group: developer_ecosystem
+    coverage_role: official_truth
+    type: changelog
+    platform: web
+    company_id: openrouter
+    urls:
+      - https://openrouter.ai/announcements
+    rss: https://openrouter.ai/announcements/rss.xml
+    fetch_method: rss
+    fallback_method: manual_review
+    cost_level: free
+    expected_frequency: weekly
+    criticality: medium
+    priority: 1.3
+    reliability: 0.75
+    enabled: true
+    migration_status: verify
+    tags:
+      - AI 编程
+      - 产品发布
+
+  - id: deepseek-news
+    name: DeepSeek 官方动态
+    source_group: china_ai_company
+    coverage_role: official_truth
+    type: official_blog
+    platform: web
+    company_id: deepseek
+    urls:
+      - https://www.deepseek.com/
+    rss: null
+    fetch_method: web_monitor
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: weekly
+    criticality: high
+    priority: 1.6
+    reliability: 0.85
+    enabled: true
+    migration_status: verify
+    tags:
+      - 国产大模型
+      - 模型发布
+
+  - id: qwen-blog
+    name: 通义千问 Qwen 官方动态
+    source_group: china_ai_company
+    coverage_role: official_truth
+    type: official_blog
+    platform: web
+    company_id: qwen
+    urls:
+      - https://qwenlm.github.io/
+      - https://github.com/QwenLM
+    rss: null
+    fetch_method: github_or_web_monitor
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: weekly
+    criticality: high
+    priority: 1.6
+    reliability: 0.85
+    enabled: true
+    migration_status: verify
+    tags:
+      - 国产大模型
+      - 开源模型
+
+  - id: zhipu-ai-news
+    name: 智谱 AI 官方动态
+    source_group: china_ai_company
+    coverage_role: official_truth
+    type: official_blog
+    platform: web
+    company_id: zhipu
+    urls:
+      - https://www.zhipuai.cn/
+      - https://open.bigmodel.cn/
+    rss: null
+    fetch_method: web_monitor
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: weekly
+    criticality: medium
+    priority: 1.45
+    reliability: 0.8
+    enabled: true
+    migration_status: verify
+    tags:
+      - 国产大模型
+      - 产品发布
+
+  - id: moonshot-news
+    name: 月之暗面 Kimi 官方动态
+    source_group: china_ai_company
+    coverage_role: official_truth
+    type: official_blog
+    platform: web
+    company_id: moonshot
+    urls:
+      - https://kimi.moonshot.cn/
+      - https://platform.moonshot.cn/
+    rss: null
+    fetch_method: web_monitor
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: weekly
+    criticality: medium
+    priority: 1.45
+    reliability: 0.8
+    enabled: true
+    migration_status: verify
+    tags:
+      - 国产大模型
+      - 产品发布
+
+  - id: minimax-news
+    name: MiniMax 官方动态
+    source_group: china_ai_company
+    coverage_role: official_truth
+    type: official_blog
+    platform: web
+    company_id: minimax
+    urls:
+      - https://www.minimaxi.com/
+      - https://platform.minimaxi.com/
+    rss: null
+    fetch_method: web_monitor
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: weekly
+    criticality: medium
+    priority: 1.4
+    reliability: 0.8
+    enabled: true
+    migration_status: verify
+    tags:
+      - 国产大模型
+      - 产品发布
+
+  - id: volcengine-ark
+    name: 火山方舟官方动态
+    source_group: china_ai_company
+    coverage_role: official_truth
+    type: official_blog
+    platform: web
+    company_id: bytedance
+    urls:
+      - https://www.volcengine.com/product/ark
+      - https://www.volcengine.com/docs/82379
+    rss: null
+    fetch_method: web_monitor
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: weekly
+    criticality: medium
+    priority: 1.45
+    reliability: 0.8
+    enabled: true
+    migration_status: verify
+    tags:
+      - 国产大模型
+      - 视频生成
+
+  - id: modelscope
+    name: 魔搭 ModelScope
+    source_group: china_ai_ecosystem
+    coverage_role: ecosystem_signal
+    type: github
+    platform: github
+    company_id: alibaba
+    urls:
+      - https://modelscope.cn/
+      - https://github.com/modelscope
+    rss: null
+    fetch_method: github_or_web_monitor
+    fallback_method: aihot
+    cost_level: free
+    expected_frequency: weekly
+    criticality: medium
+    priority: 1.3
+    reliability: 0.78
+    enabled: true
+    migration_status: verify
+    tags:
+      - 国产 AI 生态
+      - 开源模型
 
 external_curated_sources:
   - id: aihot
     name: AIHOT
+    source_group: external_curated
+    coverage_role: supplement_and_discovery
     type: external_api
-    platform: other
+    base_url: https://aihot.virxact.com/api/public
+    role: supplement_and_discovery
+    fetch_method: public_api
+    fallback_method: none
+    cost_level: free
     enabled: true
-    migration_status: external_only
-    tags:
-      - curated
-      - ai-news
+    reliability: 0.75
+    notes: AIHOT is useful for Chinese curated discovery, but source ownership and backend collection logic are external.

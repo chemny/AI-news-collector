@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 
 BASE_URL = "https://aihot.virxact.com/api/public"
-UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 aihot-skill/0.2.0"
 
 
 def _get_json(url: str) -> dict:
@@ -50,4 +50,13 @@ def fetch(config: dict, window_start, window_end) -> list[dict]:
         params["q"] = config["q"]
 
     data = _get_json(f"{BASE_URL}/items?{urlencode(params)}")
-    return data.get("items", [])
+    items = []
+    for item in data.get("items", []):
+        item = dict(item)
+        if item.get("score") is not None:
+            item["external_score"] = item.get("score")
+            item["external_score_provider"] = "aihot"
+        if item.get("selected") is not None:
+            item["external_selected"] = item.get("selected")
+        items.append(item)
+    return items

@@ -20,6 +20,7 @@ It supports:
 - reference source tracking
 - AI daily briefing output
 - topic candidate generation for creator workflows
+- source asset coverage reporting
 
 ## Architecture
 
@@ -81,6 +82,7 @@ Useful commands:
 python3 scripts/collect.py --config examples/sources.yaml --mode daily
 python3 scripts/curate.py --config examples/sources.yaml
 python3 scripts/briefing.py --config examples/sources.yaml
+python3 scripts/source_coverage_report.py --registry ./examples/source_registry.yaml --db ./data/media_sources.sqlite
 python3 scripts/report_builder_activity.py --db ./data/media_sources.sqlite --days 7
 ```
 
@@ -105,6 +107,8 @@ Recommended source roles:
 | `x_builders` | X builder monitoring through public RSS/Nitter-style endpoints. |
 
 AIHOT is an external curated signal, not the local source of truth. For controllability, migrate stable sources into `examples/source_registry.yaml` or your own project registry.
+
+`source_registry.yaml` is intended to be an information-source asset registry. Use it to track first-party sources, social radar sources, media feeds, fetch methods, fallbacks, cost level, and coverage gaps.
 
 ## Platform Compatibility
 
