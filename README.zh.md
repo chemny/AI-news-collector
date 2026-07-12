@@ -57,20 +57,18 @@ SQLite 数据库按流水线拆分：
 
 ## 安装
 
-把仓库 clone 或复制到你的 agent skills 目录：
+把下面这句话发送给你的 Agent：
 
 ```text
-~/.agents/skills/AI-news-collector
-~/.codex/skills/AI-news-collector
+帮我安装这个 Skill：
+https://github.com/chemny/AI-news-collector
 ```
 
-安装可选 Python 依赖：
+Agent 会根据当前客户端完成安装、依赖检查和加载验证。
 
-```bash
-pip install -r requirements.txt
-```
+## 运行要求
 
-建议使用 Python 3.11+。
+建议使用 Python 3.11+。可选 Python 依赖统一声明在 `requirements.txt`。
 
 ## 快速开始
 
@@ -98,6 +96,20 @@ python3 scripts/workflow.py --config config/sources.yaml --mode full --hours 6
 4. 展示卡生成
 5. 日报生成
 6. 选题池生成
+
+## 使用示例
+
+```text
+采集最近6小时的AI新闻，并生成一份中文简报。
+```
+
+```text
+刷新今天的素材库，完成去重，并优先展示技术价值最高的新闻。
+```
+
+## 工作原理
+
+工作流先把公开信息源采集到 SQLite，再完成标准化、质量过滤、当天及近期去重、事件聚类和分层排序，最后生成中文简报并运行质量闸门，通过后才报告完成。
 
 使用 `config/sources.yaml` 时，默认输出到 `data/`。
 

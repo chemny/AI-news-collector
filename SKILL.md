@@ -1,6 +1,7 @@
 ---
 name: AI-news-collector
 description: AI news collector. Daily media information collection skill for self-media workflows. Use this whenever the user wants to collect the past 24 hours of AI/media/news/materials, build a daily briefing source pool, run source collection, normalize third-party skill outputs, store collected items in SQLite, deduplicate same-day and recent-day news, or prepare source cards for topic selection. This skill should trigger for "信息采集", "日报采集", "抓取今天资讯", "过去24小时", "source cards", "采集素材", "更新素材库", "去重新闻", and similar requests.
+version: 0.2.0
 ---
 
 # AI news collector
@@ -303,6 +304,8 @@ Duplicates found in the previous two daily buckets become `duplicate_recent`.
 Read `references/dedupe-rules.md` before changing thresholds.
 
 ## Hard Filtering Rules
+
+Read `references/source-quality-rules.md` before changing filtering thresholds or eligibility behavior.
 
 Daily collection is strict:
 

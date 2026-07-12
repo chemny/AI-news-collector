@@ -57,22 +57,18 @@ See [`references/sqlite-schema.md`](references/sqlite-schema.md) for field-level
 
 ## Installation
 
-Clone or copy this repository into your agent skills directory.
-
-Common locations:
+Send this to your Agent:
 
 ```text
-~/.agents/skills/AI-news-collector
-~/.codex/skills/AI-news-collector
+Install this Skill for me:
+https://github.com/chemny/AI-news-collector
 ```
 
-Install the optional Python dependency:
+The Agent will choose the installation method for the current client, check dependencies, and verify that the Skill loads.
 
-```bash
-pip install -r requirements.txt
-```
+## Requirements
 
-Python 3.11+ is recommended.
+Python 3.11+ is recommended. Optional Python packages are declared in `requirements.txt`.
 
 ## Quick Start
 
@@ -106,6 +102,20 @@ This runs:
 3. deduplication
 4. curation
 5. briefing generation and validation
+
+## Usage Examples
+
+```text
+Collect the latest 6 hours of AI news and generate a Chinese briefing.
+```
+
+```text
+Refresh today's source pool, deduplicate it, and show me the highest-value technical stories.
+```
+
+## How It Works
+
+The workflow collects public sources into SQLite, normalizes and filters records, resolves same-day and recent duplicates, builds ranked event clusters, renders a tiered briefing, and validates the final Chinese output before reporting success.
 
 Outputs are written under `data/` by default when using `config/sources.yaml`.
 
