@@ -1,7 +1,7 @@
 version: 1
 
 briefing:
-  title: AI HOT 简报
+  title: AI 简报
   top_count: 3
   full_items_max: 25
   event_value_threshold: 0.5

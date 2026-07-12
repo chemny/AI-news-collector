@@ -59,7 +59,7 @@ def build_briefing_data(conn, daily_bucket: str, template: dict, window_hours: i
         (daily_bucket,),
     ).fetchall()
     if not rows:
-        return {"daily_bucket": daily_bucket, "empty": True, "title": template.get("title") or "AI HOT 简报"}
+        return {"daily_bucket": daily_bucket, "empty": True, "title": template.get("title") or "AI 简报"}
     rows = hydrate_event_sources(conn, [dict(row) for row in rows])
 
     top_count = int(template.get("top_count") or 3)
@@ -82,7 +82,7 @@ def build_briefing_data(conn, daily_bucket: str, template: dict, window_hours: i
     generated_at = datetime.now().strftime("%Y-%m-%d %H:%M CST")
     return {
         "empty": False,
-        "title": template.get("title") or "AI HOT 简报",
+        "title": template.get("title") or "AI 简报",
         "daily_bucket": daily_bucket,
         "date_label": date_label,
         "generated_at": generated_at,
@@ -144,7 +144,7 @@ def render_briefing_markdown(briefing: dict) -> str:
         "|---|---|",
         f"| 今日关键词 | {' · '.join(briefing['keywords'])} |",
         "",
-        f"## 头条精选（Top {briefing['top_count']}，每条约200字，说明核心信息）",
+        "## 头条精选",
         "",
     ]
     for index, row in enumerate(top_rows, start=1):
@@ -155,25 +155,27 @@ def render_briefing_markdown(briefing: dict) -> str:
                 "",
                 f"{compose_top_paragraph(row)}",
                 "",
+                f"*来源：{format_sources(row)}*",
+                "",
             ]
         )
 
     sections = [
-        ("## 核心动态", briefing["core_rows"], False),
-        ("## 值得关注", briefing["watch_rows"], False),
-        ("## 快速浏览", briefing["quick_rows"], True),
+        ("## 核心动态", briefing["core_rows"], False, False),
+        ("## 值得关注", briefing["watch_rows"], False, True),
+        ("## 快速浏览", briefing["quick_rows"], True, False),
     ]
-    for heading, section_rows, compact in sections:
+    for heading, section_rows, compact, show_references in sections:
         if not section_rows:
             continue
         lines.extend([heading, ""])
         for index, row in enumerate(section_rows):
-            append_briefing_item(lines, row, compact)
+            append_briefing_item(lines, row, compact, show_references)
             if index != len(section_rows) - 1:
                 lines.extend(["", "---", ""])
         lines.append("")
 
-    lines.extend(["## 今日趋势（3-4个宏观判断，每条一针见血）", ""])
+    lines.extend(["## 今日趋势", ""])
     for trend in briefing["trends"]:
         lines.append(f"> - **{trend['title']}**：{trend['body']}")
     lines.extend(["", "## 今日AI圈一句话", "", f"> {briefing['one_liner']}", "", "---"])
@@ -181,7 +183,9 @@ def render_briefing_markdown(briefing: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def append_briefing_item(lines: list[str], row: dict, compact: bool = False) -> None:
+def append_briefing_item(
+    lines: list[str], row: dict, compact: bool = False, show_references: bool = True
+) -> None:
         title = f"[{row['dimension_label']}] {display_title(row)}".strip()
         summary = editorial_summary(row)
         lines.append(f"**{title}**")
@@ -190,7 +194,7 @@ def append_briefing_item(lines: list[str], row: dict, compact: bool = False) -> 
             lines.append(clean_length(summary, 90 if compact else 200))
         lines.append("")
         lines.append(f"*来源：{format_sources(row)}*")
-        references = "" if compact else format_reference_details(row)
+        references = format_reference_details(row) if show_references and not compact else ""
         if references:
             lines.append("")
             lines.append(references)
@@ -198,7 +202,7 @@ def append_briefing_item(lines: list[str], row: dict, compact: bool = False) -> 
 
 def render_markdown_html(markdown_text: str, briefing: dict) -> str:
     body = convert_markdown_to_html(markdown_text)
-    title = f"{briefing.get('title') or 'AI HOT 简报'} - {briefing.get('daily_bucket') or ''}"
+    title = f"{briefing.get('title') or 'AI 简报'} - {briefing.get('daily_bucket') or ''}"
     return html_shell(title, body)
 
 
@@ -286,7 +290,6 @@ def html_shell(title: str, body: str) -> str:
       margin: 64px auto 24px;
       padding: 14px 0 14px 22px;
       border-top: 1px solid var(--line-strong);
-      border-bottom: 1px solid var(--line);
       font-size: 23px;
       line-height: 1.3;
       font-weight: 750;
@@ -314,16 +317,12 @@ def html_shell(title: str, body: str) -> str:
     hr {{ border: 0; border-top: 1px solid var(--line); margin: 28px auto; }}
     table {{
       width: 100%;
-      border-collapse: separate;
-      border-spacing: 0;
-      margin: 24px auto 12px;
-      overflow: hidden;
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      background: var(--paper);
+      border-collapse: collapse;
+      margin: 18px auto 12px;
+      background: transparent;
     }}
     table thead {{ display: none; }}
-    td, th {{ padding: 14px 18px; vertical-align: top; border: 0; }}
+    td, th {{ padding: 8px 0; vertical-align: top; border: 0; }}
     td:first-child {{ width: 160px; color: var(--muted); font-size: 13px; font-weight: 700; }}
     td:nth-child(2) {{ font-weight: 650; color: var(--text); }}
     a {{ color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }}
@@ -353,6 +352,7 @@ def html_shell(title: str, body: str) -> str:
     .brief-section {{ max-width: 920px; margin: 0 auto; }}
     .story-grid {{ display: block; }}
     .story {{ min-width: 0; }}
+    .story > p {{ max-width: none; margin-left: 0; margin-right: 0; }}
     .story + .story {{ border-top: 1px solid var(--line); margin-top: 26px; padding-top: 4px; }}
     .quick-stories .story p:has(> strong:first-child) {{ font-size: 16px; }}
     .quick-stories .story p:not(:has(> strong:first-child)) {{ font-size: 14px; line-height: 1.65; }}
