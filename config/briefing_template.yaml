@@ -1,0 +1,17 @@
+version: 1
+
+briefing:
+  title: AI HOT 简报
+  top_count: 3
+  full_items_max: 25
+  event_value_threshold: 0.5
+  watch_value_threshold: 0.4
+  quick_value_threshold: 0.32
+  core_items_max: 5
+  watch_items_max: 12
+  trend_count: 4
+  keyword_count: 5
+  output_dir: data/briefings
+  tone: sharp_editorial
+  language: zh
+  source_footer_limit: 12

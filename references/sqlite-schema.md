@@ -5,7 +5,7 @@ SQLite is the source of truth for collected material.
 Default path:
 
 ```text
-media-workflow/data/media_sources.sqlite
+data/media_sources.sqlite
 ```
 
 ## Tables

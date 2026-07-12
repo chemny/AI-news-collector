@@ -1,4 +1,4 @@
-# AI News Collector
+# AI news collector
 
 [English](README.md) | 中文
 
@@ -6,9 +6,25 @@
 
 本仓库按跨平台 Skill 结构整理：仓库根目录就是 Skill 根目录，`SKILL.md` 位于根目录。设计目标是兼容 Codex、Claude Code 和 OpenClaw。
 
+## 页面预览
+
+![AI 简报页面预览](assets/ai-briefing-preview.png)
+
 ## 能做什么
 
-AI News Collector 会把公开 RSS/API、外部精选信号和 X builder 时间线采集到本地 SQLite。
+AI news collector 会把公开 RSS/API、外部精选信号和 X builder 时间线采集到本地 SQLite。
+
+它适合需要稳定收集 AI 资讯的内容创作者、研究者和编辑团队，素材库默认保存在本地，不依赖托管数据库。
+
+## 核心能力
+
+| 能力 | 能帮助你做什么 |
+|---|---|
+| 滚动时间窗采集 | 使用相同边界生成最近 6、12 或 24 小时简报，避免采集和聚类时间窗不一致。 |
+| 质量与来源排序 | 优先考虑技术含量和一手来源，降低纯社交热度与重复转载的影响。 |
+| 可审计去重 | 保留重复关系和判断证据，同时选择质量更高的主展示内容。 |
+| 分层简报 | 将新闻分为核心动态、值得关注和快速浏览，并遵守总条数上限。 |
+| 质量闸门 | 入选内容未完成中文化或输出文件缺失时，阻止流程误报完成。 |
 
 核心能力：
 
@@ -64,6 +80,16 @@ pip install -r requirements.txt
 python3 scripts/workflow.py --config examples/sources.yaml --mode full
 ```
 
+临时生成滚动时间窗简报时，使用 `--hours` 同时约束采集与聚类，例如：
+
+```bash
+python3 scripts/workflow.py --config config/sources.yaml --mode full --hours 6
+```
+
+`full` 模式会在生成简报后自动执行质量闸门。只有来源覆盖限制已经披露、最终入选内容具有中文标题和摘要、Markdown 与 HTML 文件均存在且非空时，流程才会成功结束。单个账号或 Feed 失败不会丢弃其他可用结果，但对应来源会标记为 `partial` 或 `failed`。
+
+采集报告会分别显示“本次新增记录”和“当前日期桶总记录”，避免失败重跑后把幂等复用的数据误解为本轮新增。
+
 这个命令会依次执行：
 
 1. 信息采集
@@ -73,28 +99,30 @@ python3 scripts/workflow.py --config examples/sources.yaml --mode full
 5. 日报生成
 6. 选题池生成
 
-默认输出到 `./data`。
+使用 `config/sources.yaml` 时，默认输出到 `data/`。
 
 常用命令：
 
 ```bash
-python3 scripts/collect.py --config examples/sources.yaml --mode daily
-python3 scripts/curate.py --config examples/sources.yaml
-python3 scripts/briefing.py --config examples/sources.yaml
-python3 scripts/source_coverage_report.py --registry ./examples/source_registry.yaml --db ./data/media_sources.sqlite
-python3 scripts/report_builder_activity.py --db ./data/media_sources.sqlite --days 7
+python3 scripts/collect.py --config config/sources.yaml --mode daily
+python3 scripts/curate.py --config config/sources.yaml
+python3 scripts/briefing.py --config config/sources.yaml
+python3 scripts/source_coverage_report.py --registry config/source_registry.yaml --db data/media_sources.sqlite
+python3 scripts/raw_data_quality_report.py --db data/media_sources.sqlite
+python3 scripts/report_builder_activity.py --db data/media_sources.sqlite --days 7
 ```
 
 ## 配置
 
-从 [`examples/sources.yaml`](examples/sources.yaml) 开始。
+本机运行使用 [`config/sources.yaml`](config/sources.yaml)。[`examples/sources.yaml`](examples/sources.yaml)
+只作为可迁移模板参考。
 
-示例配置使用相对路径：
+本机运行配置指向 skill 内部数据目录：
 
 ```yaml
 project:
-  data_dir: ./data
-  database_path: ./data/media_sources.sqlite
+  data_dir: data
+  database_path: data/media_sources.sqlite
 ```
 
 来源角色建议：
@@ -118,6 +146,18 @@ AIHOT 是外部精选信号，不是本地 source of truth。长期建议把稳�
 - OpenClaw：预期可作为自包含 Skill 目录使用。
 
 当前发布准备阶段只做了 Codex 风格本地执行验证；Claude Code 和 OpenClaw 需要在对应运行环境里再做实测。
+
+## 仓库结构
+
+```text
+SKILL.md          Skill 使用说明与工作流契约
+config/           信息源、账号、评分和简报配置
+scripts/          采集、标准化、聚类、简报和验证脚本
+references/       存储、适配器、质量和去重规则
+tests/            去重与简报质量回归测试
+assets/           公开文档截图
+data/             本地生成数据，Git 默认忽略
+```
 
 ## 来源说明
 

@@ -16,6 +16,7 @@ except ImportError:
     yaml = None
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+SKILL_DIR = SCRIPT_DIR.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from db import connect, create_run, finish_run, init_db, insert_builder_activity_stats, insert_item, insert_raw_record, upsert_sources
@@ -47,16 +48,16 @@ def load_config(path: str | None) -> dict:
 
     return {
         "project": {
-            "data_dir": str(Path.cwd() / "media-workflow/data"),
-            "database_path": str(Path.cwd() / "media-workflow/data/media_sources.sqlite"),
+            "data_dir": str(SKILL_DIR / "data"),
+            "database_path": str(SKILL_DIR / "data/media_sources.sqlite"),
             "timezone": "Asia/Shanghai",
         },
         "collection": {
             "default_window_hours": 24,
             "dedupe_recent_days": 2,
             "write_raw_files": True,
-            "raw_dir": str(Path.cwd() / "media-workflow/data/raw"),
-            "report_dir": str(Path.cwd() / "media-workflow/data/reports"),
+            "raw_dir": str(SKILL_DIR / "data/raw"),
+            "report_dir": str(SKILL_DIR / "data/reports"),
         },
         "sources": {
             "aihot_selected": {
@@ -136,7 +137,7 @@ def load_simple_yaml(text: str) -> dict:
 def get_window(config: dict, args) -> tuple[datetime, datetime, str]:
     tz = ZoneInfo(config.get("project", {}).get("timezone", "Asia/Shanghai"))
     end = datetime.now(tz)
-    hours = int(config.get("collection", {}).get("default_window_hours", 24))
+    hours = int(args.hours or config.get("collection", {}).get("default_window_hours", 24))
     if args.date:
         bucket_date = datetime.fromisoformat(args.date).date()
         start = datetime(bucket_date.year, bucket_date.month, bucket_date.day, tzinfo=tz)
@@ -243,6 +244,12 @@ def run_source(conn, run_id: str, name: str, source_config: dict, config: dict, 
     try:
         module = importlib.import_module(f"adapters.{adapter_name}")
         raw_records = module.fetch(source_config, window_start, window_end)
+        diagnostics = getattr(module, "LAST_FETCH_DIAGNOSTICS", None) or {}
+        stats["fetch_diagnostics"] = diagnostics
+        failed_units = int(diagnostics.get("failed") or 0)
+        attempted_units = int(diagnostics.get("attempted") or 0)
+        if failed_units:
+            stats["status"] = "failed" if attempted_units and failed_units >= attempted_units else "partial"
         stats["fetched"] = len(raw_records)
         if config.get("collection", {}).get("write_raw_files", True):
             write_raw(config["collection"]["raw_dir"], name, daily_bucket, raw_records)
@@ -511,6 +518,16 @@ def collect(args) -> None:
     aggregate["inserted_count"] = sum(source.get("new", 0) for source in aggregate["source_stats"].values())
     aggregate["duplicate_today_count"] = sum(source.get("duplicate_today", 0) for source in aggregate["source_stats"].values())
     aggregate["duplicate_recent_count"] = sum(source.get("duplicate_recent", 0) for source in aggregate["source_stats"].values())
+    current_counts = conn.execute(
+        """
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END) AS eligible
+        FROM source_items WHERE daily_bucket = ?
+        """,
+        (daily_bucket,),
+    ).fetchone()
+    aggregate["current_bucket_count"] = int(current_counts["total"] or 0)
+    aggregate["current_eligible_count"] = int(current_counts["eligible"] or 0)
     finished_at = datetime.now(ZoneInfo(config.get("project", {}).get("timezone", "Asia/Shanghai")))
     aggregate["finished_at"] = finished_at.isoformat()
     aggregate["duration_seconds"] = round((finished_at - datetime.fromisoformat(collected_at)).total_seconds(), 3)
@@ -530,7 +547,7 @@ def collect(args) -> None:
         for name, source in aggregate["source_stats"].items()
         if source.get("status") != "ok"
     ]
-    aggregate["status"] = "partial_error" if source_errors else "ok"
+    aggregate["status"] = "partial" if source_errors else "ok"
     if source_errors:
         aggregate["error_message"] = "; ".join(source_errors)
     update_collector_scores(conn, daily_bucket, window_start, window_end)
@@ -834,6 +851,7 @@ def main() -> None:
     parser.add_argument("--source", default=None)
     parser.add_argument("--date")
     parser.add_argument("--days", type=int, default=1)
+    parser.add_argument("--hours", type=int, help="Rolling collection window in hours; overrides config default")
     args = parser.parse_args()
 
     if args.mode == "list-sources":

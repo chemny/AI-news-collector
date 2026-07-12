@@ -1,4 +1,4 @@
-# AI News Collector
+# AI news collector
 
 English | [中文](README.zh.md)
 
@@ -6,9 +6,25 @@ Local-first media source collection skill for AI news, creator workflows, daily 
 
 Designed to be portable across Codex, Claude Code, and OpenClaw. The repository root is the skill root; `SKILL.md` lives at the top level.
 
+## Preview
+
+![AI briefing preview](assets/ai-briefing-preview.png)
+
 ## What It Does
 
-AI News Collector turns public feeds, external curated signals, and X builder timelines into a local SQLite source pool.
+AI news collector turns public feeds, external curated signals, and X builder timelines into a local SQLite source pool.
+
+It is designed for creators, researchers, and editorial teams that need a repeatable AI news briefing workflow without sending their source library to a hosted database.
+
+## Core Capabilities
+
+| Capability | What it helps you do |
+|---|---|
+| Rolling-window collection | Build briefings for the latest 6, 12, or 24 hours with the same boundary applied to collection and curation. |
+| Quality and source ranking | Prioritize technical substance and first-hand sources over raw social repetition. |
+| Auditable deduplication | Keep duplicate evidence while selecting one stronger primary item for display. |
+| Tiered briefing | Separate core stories, worthwhile updates, and quick reads without exceeding the configured maximum. |
+| Quality gate | Stop incomplete reports with English-only selected items or missing output files. |
 
 It supports:
 
@@ -66,36 +82,55 @@ From the repository root:
 python3 scripts/workflow.py --config examples/sources.yaml --mode full
 ```
 
+For an ad-hoc rolling window, use `--hours` so collection and curation share
+the same boundary, for example:
+
+```bash
+python3 scripts/workflow.py --config config/sources.yaml --mode full --hours 6
+```
+
+`full` mode ends with a quality gate. The run succeeds only when coverage
+limitations are disclosed, selected briefing items have Chinese titles and
+summaries, and both Markdown and HTML outputs exist and are non-empty. Partial
+account or feed failures preserve usable results while marking the source as
+`partial` or `failed`.
+
+Collection reports separate records newly inserted by the current run from the
+current daily-bucket totals, so an idempotent retry is not misread as a small
+collection.
+
 This runs:
 
 1. collection
 2. normalization
 3. deduplication
 4. curation
-5. briefing generation
+5. briefing generation and validation
 
-Outputs are written under `./data` by default when using `examples/sources.yaml`.
+Outputs are written under `data/` by default when using `config/sources.yaml`.
 
 Useful commands:
 
 ```bash
-python3 scripts/collect.py --config examples/sources.yaml --mode daily
-python3 scripts/curate.py --config examples/sources.yaml
-python3 scripts/briefing.py --config examples/sources.yaml
-python3 scripts/source_coverage_report.py --registry ./examples/source_registry.yaml --db ./data/media_sources.sqlite
-python3 scripts/report_builder_activity.py --db ./data/media_sources.sqlite --days 7
+python3 scripts/collect.py --config config/sources.yaml --mode daily
+python3 scripts/curate.py --config config/sources.yaml
+python3 scripts/briefing.py --config config/sources.yaml
+python3 scripts/source_coverage_report.py --registry config/source_registry.yaml --db data/media_sources.sqlite
+python3 scripts/raw_data_quality_report.py --db data/media_sources.sqlite
+python3 scripts/report_builder_activity.py --db data/media_sources.sqlite --days 7
 ```
 
 ## Configuration
 
-Start from [`examples/sources.yaml`](examples/sources.yaml).
+Use [`config/sources.yaml`](config/sources.yaml) for the local runtime. Use
+[`examples/sources.yaml`](examples/sources.yaml) only as a portable template.
 
-The example config uses relative paths:
+The local runtime config points at the skill-owned data directory:
 
 ```yaml
 project:
-  data_dir: ./data
-  database_path: ./data/media_sources.sqlite
+  data_dir: data
+  database_path: data/media_sources.sqlite
 ```
 
 Recommended source roles:
@@ -106,7 +141,7 @@ Recommended source roles:
 | `news_aggregator` | Local owned/candidate web and RSS source collector. |
 | `x_builders` | X builder monitoring through public RSS/Nitter-style endpoints. |
 
-AIHOT is an external curated signal, not the local source of truth. For controllability, migrate stable sources into `examples/source_registry.yaml` or your own project registry.
+AIHOT is an external curated signal, not the local source of truth. For controllability, migrate stable sources into `config/source_registry.yaml` or your own project registry.
 
 `source_registry.yaml` is intended to be an information-source asset registry. Use it to track first-party sources, social radar sources, media feeds, fetch methods, fallbacks, cost level, and coverage gaps.
 
@@ -119,6 +154,18 @@ Static compatibility review:
 - OpenClaw: expected to work as a self-contained skill directory.
 
 Only Codex-style local execution has been exercised in this repository preparation. Claude Code and OpenClaw should be verified in their own runtimes before claiming tested support.
+
+## Repository Structure
+
+```text
+SKILL.md          Skill instructions and workflow contract
+config/           Runtime source, profile, scoring, and briefing configuration
+scripts/          Collection, normalization, curation, briefing, and validation tools
+references/       Storage, adapter, quality, and deduplication contracts
+tests/            Regression tests for deduplication and briefing quality
+assets/           Public documentation screenshots
+data/             Local generated data, ignored by Git
+```
 
 ## Attribution
 

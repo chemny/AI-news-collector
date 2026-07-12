@@ -5,7 +5,7 @@ Builder profiles are the source of truth for monitored people, companies, and X 
 Default project path:
 
 ```text
-media-workflow/config/builder_source_profiles.yaml
+config/builder_source_profiles.yaml
 ```
 
 ## Top-level Fields
@@ -50,5 +50,5 @@ media-workflow/config/builder_source_profiles.yaml
 - Validate the profile after editing:
 
 ```bash
-python scripts/manage_builder_profiles.py validate --profiles media-workflow/config/builder_source_profiles.yaml
+python scripts/manage_builder_profiles.py validate --profiles config/builder_source_profiles.yaml
 ```

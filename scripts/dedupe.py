@@ -170,6 +170,10 @@ def resolve_same_day_duplicates(conn, daily_bucket: str) -> dict:
             if row["item_uid"] == winner["item_uid"]:
                 continue
             duplicate = make_duplicate_record(row, winner, "same_day", 0)
+            # A transitive same-day group can contain two items that do not
+            # directly satisfy a duplicate rule against the chosen winner.
+            if not duplicate:
+                continue
             mark_duplicate(conn, row, duplicate, "duplicate_today")
             duplicate_count += 1
     return {"duplicate_today": duplicate_count}

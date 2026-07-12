@@ -14,24 +14,37 @@ def main() -> None:
     parser.add_argument("--mode", choices=["collect", "curate", "briefing", "intelligence", "full"], default="full")
     parser.add_argument("--date")
     parser.add_argument("--source")
+    parser.add_argument("--hours", type=int, help="Rolling collection and curation window in hours")
     args = parser.parse_args()
 
     if args.mode in {"collect", "full", "intelligence"}:
         cmd = [sys.executable, str(SCRIPT_DIR / "collect.py"), "--config", args.config, "--mode", "daily"]
         if args.source:
             cmd.extend(["--source", args.source])
+        if args.hours:
+            cmd.extend(["--hours", str(args.hours)])
         run(cmd)
 
     if args.mode in {"curate", "full", "intelligence", "briefing"}:
         cmd = [sys.executable, str(SCRIPT_DIR / "curate.py"), "--config", args.config]
         if args.date:
             cmd.extend(["--date", args.date])
+        if args.hours:
+            cmd.extend(["--hours", str(args.hours)])
         run(cmd)
 
     if args.mode in {"briefing", "full"}:
         cmd = [sys.executable, str(SCRIPT_DIR / "briefing.py"), "--config", args.config]
         if args.date:
             cmd.extend(["--date", args.date])
+        if args.hours:
+            cmd.extend(["--hours", str(args.hours)])
+        run(cmd)
+        cmd = [sys.executable, str(SCRIPT_DIR / "validate_briefing.py"), "--config", args.config]
+        if args.date:
+            cmd.extend(["--date", args.date])
+        if args.hours:
+            cmd.extend(["--hours", str(args.hours)])
         run(cmd)
 
 

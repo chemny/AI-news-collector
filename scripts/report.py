@@ -17,7 +17,9 @@ def write_report(report_dir: str, daily_bucket: str, window_start: str, window_e
         f"| Fetched | {stats.get('fetched_count', 0)} |",
         f"| Normalized | {stats.get('normalized_count', 0)} |",
         f"| In window | {stats.get('in_window_count', 0)} |",
-        f"| New | {stats.get('inserted_count', 0)} |",
+        f"| New in this run | {stats.get('inserted_count', 0)} |",
+        f"| Current bucket records | {stats.get('current_bucket_count', 0)} |",
+        f"| Current briefing-eligible records | {stats.get('current_eligible_count', 0)} |",
         f"| Duplicate today | {stats.get('duplicate_today_count', 0)} |",
         f"| Duplicate recent | {stats.get('duplicate_recent_count', 0)} |",
         f"| Quality skipped | {stats.get('quality_skipped_count', 0)} |",
@@ -37,6 +39,20 @@ def write_report(report_dir: str, daily_bucket: str, window_start: str, window_e
                 f"{source.get('skipped', 0)} | {source.get('status', 'ok')} |"
             )
         lines.append("")
+        partial_sources = [
+            (name, source) for name, source in stats["source_stats"].items()
+            if source.get("status") != "ok"
+        ]
+        if partial_sources:
+            lines.extend(["## Coverage limitations", ""])
+            for name, source in partial_sources:
+                diagnostics = source.get("fetch_diagnostics") or {}
+                lines.append(
+                    f"- `{name}`: status `{source.get('status')}`; "
+                    f"{diagnostics.get('succeeded', 0)}/{diagnostics.get('attempted', 0)} units succeeded, "
+                    f"{diagnostics.get('failed', 0)} failed."
+                )
+            lines.append("")
     lines.extend(
         [
             "## Notes",

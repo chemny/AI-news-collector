@@ -18,6 +18,14 @@ Return a list of dictionaries. Each dictionary can be either:
 
 Adapters should not write directly to final SQLite tables.
 
+Adapters that collect multiple independent units (accounts, feeds, or registry
+entries) must expose run diagnostics through `LAST_FETCH_DIAGNOSTICS` with
+`attempted`, `succeeded`, `failed`, and bounded `failures` details. A partial
+unit failure must not abort usable results, but the collector must surface the
+source as `partial`; if all attempted units fail, surface it as `failed`.
+Failure details must avoid credentials and should be capped by the adapter when
+the unit count is large.
+
 ## Required Raw Fields
 
 Adapters should try to provide:
@@ -87,5 +95,21 @@ V1 enables a small stable public source set:
 - `arxiv`
 - `aihot`
 - `user`
+- `source_registry`
 
 Avoid fragile private-cookie sources in V1. Do not require users to install the upstream `news-aggregator-skill`.
+
+When `source_registry` is enabled, sources with RSS are collected through RSS.
+Sources whose `fetch_method` is `web_monitor` or `github_or_web_monitor` are
+handled as whitelist source monitors:
+
+- fetch only the configured public URLs,
+- extract likely content links from the page,
+- keep a local seen-URL snapshot under `web_monitor_state_dir`,
+- emit only newly discovered URLs,
+- do not log in, bypass anti-bot systems, use proxies, or crawl arbitrary sites.
+
+`registry_web_monitor_deep: false` is the default. In this mode the adapter does
+not fetch every discovered detail page; it uses the listing-page link text and
+URL, making the monitor faster and less fragile. Enable deep mode only for
+high-value sources that need detail-page title/date extraction.

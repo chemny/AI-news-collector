@@ -1,9 +1,9 @@
 ---
 name: AI-news-collector
-description: Daily media information collection skill for self-media workflows. Use this whenever the user wants to collect the past 24 hours of AI/media/news/materials, build a daily briefing source pool, run source collection, normalize third-party skill outputs, store collected items in SQLite, deduplicate same-day and recent-day news, or prepare source cards for topic selection. This skill should trigger for "信息采集", "日报采集", "抓取今天资讯", "过去24小时", "source cards", "采集素材", "更新素材库", "去重新闻", and similar requests.
+description: AI news collector. Daily media information collection skill for self-media workflows. Use this whenever the user wants to collect the past 24 hours of AI/media/news/materials, build a daily briefing source pool, run source collection, normalize third-party skill outputs, store collected items in SQLite, deduplicate same-day and recent-day news, or prepare source cards for topic selection. This skill should trigger for "信息采集", "日报采集", "抓取今天资讯", "过去24小时", "source cards", "采集素材", "更新素材库", "去重新闻", and similar requests.
 ---
 
-# AI News Collector
+# AI news collector
 
 Collect daily source material for self-media creation. The skill bundles the integration logic needed to read public services, feeds, and APIs inspired by `follow-builders`, `aihot`, and `news-aggregator-skill`, then normalizes their output into SQLite-backed source cards.
 
@@ -36,6 +36,28 @@ when the user asks whether the owned source network is healthy or complete.
    - duplicates from the previous two days
 8. Insert all records with status labels.
 9. Generate a collection report.
+10. Validate the final briefing before declaring the workflow complete.
+
+## Completion Gate
+
+`full` and `briefing` runs are complete only when all of the following pass:
+
+- collection, curation, and briefing commands exit successfully;
+- partial or failed source coverage is disclosed in the collection report;
+- the final selected briefing rows have Chinese titles and summaries;
+- Markdown and HTML briefing files both exist and are non-empty;
+- rerunning the same daily bucket is idempotent and reports both this-run new
+  records and current-bucket totals separately.
+
+Do not describe a run as complete merely because briefing files were written.
+Raw source items may remain `needs_translation`, but every item selected for the
+user-facing briefing must pass the Chinese-output gate.
+
+The briefing is tiered instead of applying the headline threshold to every
+item: core items use the strict threshold, worthwhile items use a medium
+threshold, and quick-read items use a lower threshold while retaining the same
+noise and language eligibility checks. The combined total never exceeds the
+configured `full_items_max`.
 
 Use:
 
@@ -48,6 +70,16 @@ For the combined self-media intelligence workflow, use:
 ```bash
 python scripts/workflow.py --config /path/to/config/sources.yaml --mode full
 ```
+
+For an ad-hoc rolling window, apply the same boundary to collection and
+curation through the workflow command:
+
+```bash
+python scripts/workflow.py --config /path/to/config/sources.yaml --mode full --hours 6
+```
+
+Do not change only the collection window while curating the whole daily bucket;
+that would mix older same-day records into a shorter rolling report.
 
 For source asset coverage:
 
@@ -86,10 +118,10 @@ python scripts/collect.py --mode report --date 2026-05-28
 
 SQLite is the source of truth. JSONL or Markdown reports are exports only.
 
-Default database path:
+Default database path, relative to this skill directory:
 
 ```text
-media-workflow/data/media_sources.sqlite
+data/media_sources.sqlite
 ```
 
 Read `references/sqlite-schema.md` before changing storage fields.
@@ -146,13 +178,13 @@ If a model/API translation service is not configured, create a conservative Chin
 Before presenting the daily report as final, handle all `needs_translation` rows:
 
 ```bash
-python scripts/export_needs_translation.py --db media-workflow/data/media_sources.sqlite --date YYYY-MM-DD
+python scripts/export_needs_translation.py --db data/media_sources.sqlite --date YYYY-MM-DD
 ```
 
 Translate each item into Chinese, then write translations back:
 
 ```bash
-python scripts/apply_translations.py --db media-workflow/data/media_sources.sqlite --translations translations.json
+python scripts/apply_translations.py --db data/media_sources.sqlite --translations translations.json
 ```
 
 The final user-facing report should not contain English-only titles or summaries unless the user explicitly asks to keep the original language.
@@ -182,6 +214,11 @@ After daily collection, calculate:
 
 `collector_rank_score` is not the final topic score. Downstream topic-mining should combine it with clustering, cross-source coverage, platform fit, risk, and editorial judgment.
 
+For the user-facing briefing, technical substance and first-hand or official
+sources should outweigh celebrity disputes, speculative release predictions,
+and raw social heat. Cross-source repetition is supporting evidence, not a
+substitute for primary-source quality.
+
 Baseline formula:
 
 ```text
@@ -198,7 +235,7 @@ collector_rank_score =
 Maintain X builder and company identity data in the project profile file, not in adapter code:
 
 ```text
-media-workflow/config/builder_source_profiles.yaml
+config/builder_source_profiles.yaml
 ```
 
 The profile has two sections:
@@ -209,13 +246,13 @@ The profile has two sections:
 Validate after edits:
 
 ```bash
-python scripts/manage_builder_profiles.py validate --profiles media-workflow/config/builder_source_profiles.yaml
+python scripts/manage_builder_profiles.py validate --profiles config/builder_source_profiles.yaml
 ```
 
 Review actual builder posting volume after several runs:
 
 ```bash
-python scripts/report_builder_activity.py --db media-workflow/data/media_sources.sqlite --days 7
+python scripts/report_builder_activity.py --db data/media_sources.sqlite --days 7
 ```
 
 Read `references/builder-profile-schema.md` before changing the profile schema.
@@ -225,7 +262,7 @@ Read `references/builder-profile-schema.md` before changing the profile schema.
 Maintain owned and candidate web/RSS/API sources in:
 
 ```text
-media-workflow/config/source_registry.yaml
+config/source_registry.yaml
 ```
 
 AIHOT is an external curated signal, not the source of truth. Use it to discover candidates and cross-check coverage, then migrate stable sources into the local registry.
@@ -233,7 +270,7 @@ AIHOT is an external curated signal, not the source of truth. Use it to discover
 Discover AIHOT-derived source candidates:
 
 ```bash
-python scripts/discover_aihot_sources.py --db media-workflow/data/media_sources.sqlite --min-count 1
+python scripts/discover_aihot_sources.py --db data/media_sources.sqlite --min-count 1
 ```
 
 Read `references/source-registry-schema.md` before changing registry fields.

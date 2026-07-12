@@ -4,7 +4,8 @@ import hashlib
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -21,6 +22,7 @@ def main() -> None:
     parser.add_argument("--date")
     parser.add_argument("--dimensions")
     parser.add_argument("--min-score", type=float, default=0)
+    parser.add_argument("--hours", type=int, help="Only curate items published in the latest N hours")
     args = parser.parse_args()
 
     config = load_config(args.config)
@@ -30,7 +32,11 @@ def main() -> None:
     dimensions_path = args.dimensions or str(Path(args.config).with_name("briefing_dimensions.yaml"))
     dimensions = load_simple_yaml(dimensions_path).get("dimensions") or default_dimensions()
 
-    clusters = build_clusters(conn, daily_bucket, dimensions, args.min_score)
+    published_after = None
+    if args.hours:
+        timezone_name = config.get("project", {}).get("timezone", "Asia/Shanghai")
+        published_after = (datetime.now(ZoneInfo(timezone_name)) - timedelta(hours=args.hours)).isoformat()
+    clusters = build_clusters(conn, daily_bucket, dimensions, args.min_score, published_after)
     candidates = build_topic_candidates(clusters)
     replace_event_clusters(conn, daily_bucket, clusters)
     replace_topic_candidates(conn, daily_bucket, candidates)
@@ -38,18 +44,19 @@ def main() -> None:
     print(json.dumps({"date": daily_bucket, "event_clusters": len(clusters), "topic_candidates": len(candidates)}, ensure_ascii=False, indent=2))
 
 
-def build_clusters(conn, daily_bucket: str, dimensions: list[dict], min_score: float) -> list[dict]:
+def build_clusters(conn, daily_bucket: str, dimensions: list[dict], min_score: float, published_after: str | None = None) -> list[dict]:
     rows = conn.execute(
         """
         SELECT *
         FROM source_items
         WHERE daily_bucket = ?
           AND status = 'new'
+          AND (? IS NULL OR datetime(published_at) >= datetime(?))
           AND COALESCE(title_zh, title, '') <> ''
           AND COALESCE(summary_zh, summary, content, '') <> ''
         ORDER BY collector_rank_score DESC, published_at DESC
         """,
-        (daily_bucket,),
+        (daily_bucket, published_after, published_after),
     ).fetchall()
 
     created_at = datetime.now().isoformat()

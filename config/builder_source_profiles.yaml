@@ -1,0 +1,257 @@
+version: 1
+
+companies:
+  - id: openai
+    name: OpenAI
+    type: ai_lab
+    priority: 1.7
+    official_sources:
+      - https://openai.com/news/
+      - https://openai.com/index/
+    x_handles:
+      - OpenAI
+      - sama
+  - id: anthropic
+    name: Anthropic
+    type: ai_lab
+    priority: 1.7
+    official_sources:
+      - https://www.anthropic.com/news
+      - https://www.anthropic.com/engineering
+      - https://claude.com/blog
+    x_handles:
+      - AnthropicAI
+      - claudeai
+  - id: google
+    name: Google
+    type: big_tech
+    priority: 1.6
+    official_sources:
+      - https://blog.google/technology/ai/
+      - https://developers.googleblog.com/
+    x_handles:
+      - GoogleLabs
+      - GoogleDeepMind
+  - id: replit
+    name: Replit
+    type: ai_tool
+    priority: 1.5
+    official_sources:
+      - https://blog.replit.com/
+      - https://replit.com/updates
+    x_handles:
+      - Replit
+      - amasad
+  - id: vercel
+    name: Vercel
+    type: dev_tool
+    priority: 1.4
+    official_sources:
+      - https://vercel.com/blog
+      - https://vercel.com/changelog
+    x_handles:
+      - vercel
+      - rauchg
+  - id: box
+    name: Box
+    type: enterprise_software
+    priority: 1.2
+    official_sources:
+      - https://blog.box.com/
+    x_handles:
+      - levie
+  - id: ycombinator
+    name: Y Combinator
+    type: startup_ecosystem
+    priority: 1.3
+    official_sources:
+      - https://www.ycombinator.com/blog
+    x_handles:
+      - garrytan
+  - id: firstmark
+    name: FirstMark
+    type: vc
+    priority: 1.2
+    official_sources:
+      - https://firstmark.com/stories/
+    x_handles:
+      - mattturck
+  - id: every
+    name: Every
+    type: media
+    priority: 1.3
+    official_sources:
+      - https://every.to/
+    x_handles:
+      - danshipper
+
+builders:
+  - id: andrej-karpathy
+    name: Andrej Karpathy
+    handle: karpathy
+    type: person
+    role: researcher
+    priority: 1.4
+    topics:
+      - AI 编程
+      - Agent
+      - AI 教育
+  - id: swyx
+    name: Swyx
+    handle: swyx
+    type: person
+    role: creator
+    priority: 1.2
+    topics:
+      - AI 工程
+      - 开发者生态
+  - id: josh-woodward
+    name: Josh Woodward
+    handle: joshwoodward
+    type: person
+    role: product
+    company_id: google
+    priority: 1.2
+  - id: kevin-weil
+    name: Kevin Weil
+    handle: kevinweil
+    type: person
+    role: product
+    company_id: openai
+    priority: 1.3
+  - id: peter-yang
+    name: Peter Yang
+    handle: petergyang
+    type: person
+    role: creator
+    priority: 1.1
+  - id: nan-yu
+    name: Nan Yu
+    handle: thenanyu
+    type: person
+    role: product
+    priority: 1.1
+  - id: madhu-guru
+    name: Madhu Guru
+    handle: realmadhuguru
+    type: person
+    role: builder
+    priority: 1.1
+  - id: amanda-askell
+    name: Amanda Askell
+    handle: AmandaAskell
+    type: person
+    role: researcher
+    company_id: anthropic
+    priority: 1.3
+  - id: cat-wu
+    name: Cat Wu
+    handle: _catwu
+    type: person
+    role: product
+    company_id: openai
+    priority: 1.2
+  - id: thariq
+    name: Thariq
+    handle: trq212
+    type: person
+    role: builder
+    priority: 1.1
+  - id: google-labs
+    name: Google Labs
+    handle: GoogleLabs
+    type: company_account
+    company_id: google
+    priority: 1.5
+  - id: amjad-masad
+    name: Amjad Masad
+    handle: amasad
+    type: person
+    role: founder
+    company_id: replit
+    priority: 1.4
+  - id: guillermo-rauch
+    name: Guillermo Rauch
+    handle: rauchg
+    type: person
+    role: founder
+    company_id: vercel
+    priority: 1.3
+  - id: alex-albert
+    name: Alex Albert
+    handle: alexalbert__
+    type: person
+    role: developer_relations
+    company_id: anthropic
+    priority: 1.3
+  - id: aaron-levie
+    name: Aaron Levie
+    handle: levie
+    type: person
+    role: founder
+    company_id: box
+    priority: 1.2
+  - id: ryo-lu
+    name: Ryo Lu
+    handle: ryolu_
+    type: person
+    role: designer
+    priority: 1.1
+  - id: garry-tan
+    name: Garry Tan
+    handle: garrytan
+    type: person
+    role: investor
+    company_id: ycombinator
+    priority: 1.2
+  - id: matt-turck
+    name: Matt Turck
+    handle: mattturck
+    type: person
+    role: investor
+    company_id: firstmark
+    priority: 1.2
+  - id: zara-zhang
+    name: Zara Zhang
+    handle: zarazhangrui
+    type: person
+    role: builder
+    priority: 1.1
+  - id: nikunj-kothari
+    name: Nikunj Kothari
+    handle: nikunj
+    type: person
+    role: builder
+    priority: 1.1
+  - id: peter-steinberger
+    name: Peter Steinberger
+    handle: steipete
+    type: person
+    role: engineer
+    priority: 1.2
+  - id: dan-shipper
+    name: Dan Shipper
+    handle: danshipper
+    type: person
+    role: founder
+    company_id: every
+    priority: 1.2
+  - id: aditya-agarwal
+    name: Aditya Agarwal
+    handle: adityaag
+    type: person
+    role: operator
+    priority: 1.1
+  - id: sam-altman
+    name: Sam Altman
+    handle: sama
+    type: person
+    role: founder
+    company_id: openai
+    priority: 1.5
+  - id: claude
+    name: Claude
+    handle: claudeai
+    type: company_account
+    company_id: anthropic
+    priority: 1.5

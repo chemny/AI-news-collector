@@ -5,7 +5,7 @@
 Default project path:
 
 ```text
-media-workflow/config/source_registry.yaml
+config/source_registry.yaml
 ```
 
 ## Purpose
@@ -24,6 +24,13 @@ Target source mix:
 - first-party owned sources: 70%
 - social radar sources: 20%
 - external curated supplements: 10%
+
+Collection tiers:
+
+- `stable_direct`: RSS/API/GitHub/arXiv or another stable public endpoint.
+- `web_monitor`: whitelisted public pages monitored without login, proxying, or anti-bot bypass.
+- `fallback_aihot`: mainly covered by AIHOT until a direct path is verified.
+- `manual_review`: valuable source, but not collected automatically in V1.
 
 ## Top-Level Fields
 
@@ -50,6 +57,7 @@ Target source mix:
 | `x_handle` | no | X handle for source accounts. |
 | `fetch_method` | yes | Collection path: `rss`, `web_monitor`, `github_or_web_monitor`, `x_api`, `x_rss`, `public_api`, `manual_review`. |
 | `fallback_method` | yes | Backup path when direct collection fails: `aihot`, `rsshub`, `manual_review`, `none`. |
+| `collection_tier` | yes | Operational tier: `stable_direct`, `web_monitor`, `fallback_aihot`, or `manual_review`. |
 | `cost_level` | yes | `free`, `paid_optional`, `paid_required`, or `unknown`. |
 | `expected_frequency` | no | Expected update cadence: `daily`, `weekly`, `monthly`, `irregular`. |
 | `criticality` | no | `high`, `medium`, or `low` for coverage reporting. |
@@ -64,7 +72,7 @@ Target source mix:
 Run:
 
 ```bash
-python3 scripts/source_coverage_report.py --registry media-workflow/config/source_registry.yaml --db media-workflow/data/media_sources.sqlite --date YYYY-MM-DD
+python3 scripts/source_coverage_report.py --registry config/source_registry.yaml --db data/media_sources.sqlite --date YYYY-MM-DD
 ```
 
 Use the report to answer:

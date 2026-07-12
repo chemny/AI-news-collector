@@ -19,9 +19,11 @@ except ImportError:
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 DEFAULT_NITTER_INSTANCES = ["https://nitter.net"]
+LAST_FETCH_DIAGNOSTICS = {}
 
 
 def fetch(config: dict, window_start, window_end) -> list[dict]:
+    global LAST_FETCH_DIAGNOSTICS
     profiles_data = load_profiles_data(config)
     companies = {company.get("id"): company for company in profiles_data.get("companies", [])}
     profiles = profiles_data.get("builders", [])
@@ -34,17 +36,23 @@ def fetch(config: dict, window_start, window_end) -> list[dict]:
     max_items = int(config.get("max_items_per_builder", 5))
     include_reposts = bool(config.get("include_reposts", True))
     items = []
+    attempted = 0
+    succeeded = 0
+    failures = []
 
     for profile in profiles:
         handle = profile.get("handle", "").lstrip("@")
         if not handle:
             continue
+        attempted += 1
         profile_max_items = int(profile.get("max_items") or max_items)
         try:
             feed_items, provider_url = fetch_first_available_feed(instances, handle)
         except Exception as exc:
             print(f"[x_builder_monitor] skip @{handle}: {exc}", file=sys.stderr)
+            failures.append({"handle": handle, "error": f"{type(exc).__name__}: {exc}"})
             continue
+        succeeded += 1
         for raw_item in feed_items[:profile_max_items]:
             item = convert_rss_item(raw_item, profile, companies.get(profile.get("company_id")), handle, provider_url)
             if not item:
@@ -53,6 +61,12 @@ def fetch(config: dict, window_start, window_end) -> list[dict]:
                 continue
             items.append(item)
         time.sleep(float(config.get("request_interval_seconds", 0.2)))
+    LAST_FETCH_DIAGNOSTICS = {
+        "attempted": attempted,
+        "succeeded": succeeded,
+        "failed": len(failures),
+        "failures": failures[:50],
+    }
     return items
 
 

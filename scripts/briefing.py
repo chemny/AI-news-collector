@@ -28,6 +28,7 @@ def main() -> None:
     parser.add_argument("--config", required=True)
     parser.add_argument("--date")
     parser.add_argument("--template")
+    parser.add_argument("--hours", type=int, help="Rolling window label for the rendered briefing")
     args = parser.parse_args()
 
     config = load_config(args.config)
@@ -36,7 +37,7 @@ def main() -> None:
     template = load_simple_yaml(template_path).get("briefing") or {}
     conn = connect(config["project"]["database_path"])
     init_db(conn)
-    briefing = build_briefing_data(conn, daily_bucket, template)
+    briefing = build_briefing_data(conn, daily_bucket, template, args.hours)
     out_dir = Path(template.get("output_dir") or Path(config["project"]["data_dir"]) / "briefings")
     out_dir.mkdir(parents=True, exist_ok=True)
     md_path = out_dir / f"{daily_bucket}.ai-hot-brief.md"
@@ -47,7 +48,7 @@ def main() -> None:
     print(json.dumps({"date": daily_bucket, "briefing": str(md_path), "html": str(html_path)}, ensure_ascii=False, indent=2))
 
 
-def build_briefing_data(conn, daily_bucket: str, template: dict) -> dict:
+def build_briefing_data(conn, daily_bucket: str, template: dict, window_hours: int | None = None) -> dict:
     rows = conn.execute(
         """
         SELECT *
@@ -64,10 +65,18 @@ def build_briefing_data(conn, daily_bucket: str, template: dict) -> dict:
     top_count = int(template.get("top_count") or 3)
     full_max = int(template.get("full_items_max") or 25)
     event_value_threshold = float(template.get("event_value_threshold") or 0.5)
+    watch_value_threshold = float(template.get("watch_value_threshold") or 0.4)
+    quick_value_threshold = float(template.get("quick_value_threshold") or 0.32)
+    core_items_max = int(template.get("core_items_max") or 5)
+    watch_items_max = int(template.get("watch_items_max") or 12)
     trend_count = int(template.get("trend_count") or 4)
     keyword_count = int(template.get("keyword_count") or 5)
-    full_rows = select_briefing_rows(rows, full_max, event_value_threshold)
-    top_rows = full_rows[:top_count]
+    sections = select_briefing_sections(
+        rows, full_max, event_value_threshold, watch_value_threshold,
+        quick_value_threshold, core_items_max, watch_items_max,
+    )
+    full_rows = sections["core"] + sections["watch"] + sections["quick"]
+    top_rows = sections["core"][:top_count]
     keywords = extract_keywords(full_rows, keyword_count)
     date_label = format_date_zh(daily_bucket)
     generated_at = datetime.now().strftime("%Y-%m-%d %H:%M CST")
@@ -80,12 +89,16 @@ def build_briefing_data(conn, daily_bucket: str, template: dict) -> dict:
         "keywords": keywords,
         "top_rows": top_rows,
         "full_rows": full_rows,
+        "core_rows": sections["core"],
+        "watch_rows": sections["watch"],
+        "quick_rows": sections["quick"],
         "trends": build_trends(full_rows, trend_count),
         "one_liner": make_one_liner(full_rows),
         "footer_sources": format_footer_sources(full_rows, int(template.get("source_footer_limit") or 12)),
         "top_count": top_count,
         "full_max": full_max,
         "event_value_threshold": event_value_threshold,
+        "window_hours": window_hours or 24,
     }
 
 
@@ -103,7 +116,8 @@ def hydrate_event_sources(conn, rows: list[dict]) -> list[dict]:
         placeholders = ",".join("?" for _ in item_uids)
         materials = conn.execute(
             f"""
-            SELECT title_zh, title, summary_zh, summary, content, source_name, url
+            SELECT title_zh, title, summary_zh, summary, content, source_name, url,
+                   is_primary_source, is_official_source, source_reliability, source_priority
             FROM source_items
             WHERE item_uid IN ({placeholders})
             ORDER BY is_primary_source DESC, source_priority DESC, LENGTH(COALESCE(content, summary_zh, summary, '')) DESC
@@ -117,20 +131,20 @@ def hydrate_event_sources(conn, rows: list[dict]) -> list[dict]:
 
 def render_briefing_markdown(briefing: dict) -> str:
     if briefing.get("empty"):
-        return f"# {briefing['title']} — {briefing['daily_bucket']}\n\n暂无可用事件聚类。请先运行 `curate.py`。\n"
+        return f"# {briefing['title']} - {briefing['daily_bucket']}\n\n暂无可用事件聚类。请先运行 `curate.py`。\n"
     top_rows = briefing["top_rows"]
     full_rows = briefing["full_rows"]
     lines = [
         "---",
-        f"# 🔥 {briefing['title']} — {briefing['date_label']}",
+        f"# {briefing['title']} - {briefing['date_label']}",
         "",
-        f"> 🕗 过去24小时AI圈核心动态 · 共{len(full_rows)}条 · {briefing['daily_bucket']}",
+        f"> 过去{briefing['window_hours']}小时AI圈核心动态 · 共{len(full_rows)}条 · {briefing['daily_bucket']}",
         "",
         "| 项目 | 内容 |",
         "|---|---|",
-        f"| 📊 今日关键词 | {' · '.join(briefing['keywords'])} |",
+        f"| 今日关键词 | {' · '.join(briefing['keywords'])} |",
         "",
-        f"## 🏆 头条精选（Top {briefing['top_count']}，每条约200字，说明核心信息）",
+        f"## 头条精选（Top {briefing['top_count']}，每条约200字，说明核心信息）",
         "",
     ]
     for index, row in enumerate(top_rows, start=1):
@@ -144,40 +158,47 @@ def render_briefing_markdown(briefing: dict) -> str:
             ]
         )
 
-    lines.extend(
-        [
-            f"## 📰 完整动态（{min(len(full_rows), briefing['full_max'])}条，按重要性排序，每条约200字摘要）",
-            "",
-        ]
-    )
-    for index, row in enumerate(full_rows):
-        title = f"{row['dimension_icon'] or ''} [{row['dimension_label']}] {display_title(row)}".strip()
-        summary = editorial_summary(row)
-        lines.append(f"**{title}**")
-        if summary:
-            lines.append("")
-            lines.append(summary)
+    sections = [
+        ("## 核心动态", briefing["core_rows"], False),
+        ("## 值得关注", briefing["watch_rows"], False),
+        ("## 快速浏览", briefing["quick_rows"], True),
+    ]
+    for heading, section_rows, compact in sections:
+        if not section_rows:
+            continue
+        lines.extend([heading, ""])
+        for index, row in enumerate(section_rows):
+            append_briefing_item(lines, row, compact)
+            if index != len(section_rows) - 1:
+                lines.extend(["", "---", ""])
         lines.append("")
-        lines.append(f"*来源：{format_sources(row)}*")
-        references = format_reference_details(row)
-        if references:
-            lines.append("")
-            lines.append(references)
-        if index != len(full_rows) - 1:
-            lines.extend(["", "---", ""])
-    lines.append("")
 
-    lines.extend(["## 📈 今日趋势（3-4个宏观判断，每条一针见血）", ""])
+    lines.extend(["## 今日趋势（3-4个宏观判断，每条一针见血）", ""])
     for trend in briefing["trends"]:
         lines.append(f"> - **{trend['title']}**：{trend['body']}")
-    lines.extend(["", "## 💬 今日AI圈一句话", "", f"> {briefing['one_liner']}", "", "---"])
+    lines.extend(["", "## 今日AI圈一句话", "", f"> {briefing['one_liner']}", "", "---"])
     lines.append(f"*数据来源：{briefing['footer_sources']} · 生成时间：{briefing['generated_at']}*")
     return "\n".join(lines) + "\n"
 
 
+def append_briefing_item(lines: list[str], row: dict, compact: bool = False) -> None:
+        title = f"[{row['dimension_label']}] {display_title(row)}".strip()
+        summary = editorial_summary(row)
+        lines.append(f"**{title}**")
+        if summary:
+            lines.append("")
+            lines.append(clean_length(summary, 90 if compact else 200))
+        lines.append("")
+        lines.append(f"*来源：{format_sources(row)}*")
+        references = "" if compact else format_reference_details(row)
+        if references:
+            lines.append("")
+            lines.append(references)
+
+
 def render_markdown_html(markdown_text: str, briefing: dict) -> str:
     body = convert_markdown_to_html(markdown_text)
-    title = f"{briefing.get('title') or 'AI HOT 简报'} — {briefing.get('daily_bucket') or ''}"
+    title = f"{briefing.get('title') or 'AI HOT 简报'} - {briefing.get('daily_bucket') or ''}"
     return html_shell(title, body)
 
 
@@ -218,146 +239,177 @@ def html_shell(title: str, body: str) -> str:
   <title>{html.escape(title)}</title>
   <style>
     :root {{
-      --text: #2f3742;
-      --muted: #687280;
-      --line: #e6e9ee;
-      --link: #1d76b8;
+      color-scheme: light;
       --bg: #ffffff;
-      --soft: #f7f9fb;
+      --paper: #ffffff;
+      --text: #171a1f;
+      --body: #3f4650;
+      --muted: #717985;
+      --line: #dbe1e7;
+      --line-strong: #b8c2cc;
+      --accent: #155eef;
+      --accent-soft: #e9f0ff;
+      --radius: 14px;
     }}
     * {{ box-sizing: border-box; }}
+    html {{ background: var(--bg); scroll-behavior: smooth; }}
     body {{
       margin: 0;
-      padding: 0 48px 56px;
+      padding: 56px 32px 88px;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+      font-family: "Avenir Next", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       font-size: 16px;
-      line-height: 1.82;
+      line-height: 1.78;
+      text-rendering: optimizeLegibility;
     }}
-    body > * {{
-      max-width: 1060px;
-      margin-left: auto;
-      margin-right: auto;
-    }}
+    body > * {{ max-width: 920px; margin-left: auto; margin-right: auto; }}
     h1 {{
-      margin: 52px auto 8px;
-      padding-top: 28px;
-      border-top: 1px solid var(--line);
-      font-size: 18px;
-      line-height: 1.5;
-      font-weight: 800;
-      letter-spacing: 0;
+      margin: 0 auto 18px;
+      font-family: "Avenir Next", "SF Pro Display", "PingFang SC", sans-serif;
+      font-size: clamp(30px, 4vw, 45px);
+      line-height: 1.12;
+      font-weight: 580;
+      letter-spacing: -0.035em;
+      max-width: 920px;
+    }}
+    h1 + blockquote {{
+      margin: 0 auto 26px;
+      padding: 12px 0 16px;
+      border-bottom: 1px solid var(--line-strong);
+      color: var(--muted);
+      font-size: 14px;
+      letter-spacing: .02em;
     }}
     h2 {{
-      margin: 30px auto 12px;
-      font-size: 16px;
-      line-height: 1.5;
-      font-weight: 800;
-      letter-spacing: 0;
+      position: relative;
+      margin: 64px auto 24px;
+      padding: 14px 0 14px 22px;
+      border-top: 1px solid var(--line-strong);
+      border-bottom: 1px solid var(--line);
+      font-size: 23px;
+      line-height: 1.3;
+      font-weight: 750;
+      letter-spacing: -.025em;
     }}
-    p {{
-      margin: 8px auto 14px;
-      color: #3f4854;
+    h2::before {{
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 14px;
+      bottom: 14px;
+      width: 5px;
+      border-radius: 3px;
+      background: var(--accent);
     }}
-    h2:nth-of-type(1) + p,
-    h2:nth-of-type(1) + p + p + p,
-    h2:nth-of-type(1) + p + p + p + p + p {{
-      margin-top: 18px;
+    p {{ max-width: 72ch; margin: 8px auto 16px; color: var(--body); }}
+    blockquote {{ margin: 0 auto; padding: 0; border: 0; color: var(--text); }}
+    blockquote > p {{ margin: 8px auto 14px; }}
+    h2:first-of-type ~ blockquote {{
+      padding: 18px 22px;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 var(--radius) var(--radius) 0;
     }}
-    blockquote {{
-      margin: 0 auto;
-      padding: 0;
-      border-left: 0;
-      color: var(--text);
-    }}
-    blockquote > p {{
-      margin: 8px auto 14px;
-    }}
-    blockquote > p:has(strong:first-child) {{
-      margin-top: 24px;
-    }}
-    hr {{
-      max-width: 1060px;
-      border: 0;
-      border-top: 1px solid var(--line);
-      margin: 30px auto;
-    }}
+    hr {{ border: 0; border-top: 1px solid var(--line); margin: 28px auto; }}
     table {{
       width: 100%;
-      border-collapse: collapse;
-      margin: 28px auto 18px;
-      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 0;
+      margin: 24px auto 12px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--paper);
     }}
-    table thead {{
-      display: none;
-    }}
-    td, th {{
-      border: 1px solid #d9dee6;
-      padding: 8px 14px;
-      vertical-align: middle;
-    }}
-    td:first-child, th:first-child {{
-      width: 170px;
-      text-align: center;
-      font-weight: 800;
-      color: #2f3742;
-      background: #fafbfc;
-    }}
-    td:nth-child(2), th:nth-child(2) {{
-      text-align: center;
-      font-weight: 800;
-    }}
-    a {{
-      color: var(--link);
-      text-decoration: none;
-      font-style: italic;
-    }}
+    table thead {{ display: none; }}
+    td, th {{ padding: 14px 18px; vertical-align: top; border: 0; }}
+    td:first-child {{ width: 160px; color: var(--muted); font-size: 13px; font-weight: 700; }}
+    td:nth-child(2) {{ font-weight: 650; color: var(--text); }}
+    a {{ color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }}
     a:hover {{ text-decoration: underline; }}
-    strong {{
-      font-weight: 800;
-      color: #303844;
-    }}
-    em {{
-      color: var(--muted);
-      font-style: italic;
-    }}
-    h2 + p:has(> strong:first-child),
-    hr + p:has(> strong:first-child) {{
-      margin-top: 26px;
-    }}
+    a:focus-visible {{ outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: 3px; border-radius: 2px; }}
+    strong {{ color: var(--text); font-weight: 720; }}
     p:has(> strong:first-child) {{
-      margin-top: 22px;
-      margin-bottom: 6px;
+      max-width: 920px;
+      margin-top: 28px;
+      margin-bottom: 8px;
+      font-size: 17px;
+      line-height: 1.48;
+      letter-spacing: -.015em;
     }}
-    p:has(> strong:first-child) + p {{
-      margin-top: 0;
-    }}
+    p:has(> strong:first-child) + p {{ margin-top: 0; }}
     p:has(> em:first-child) {{
-      margin-top: 18px;
-      margin-bottom: 22px;
+      max-width: 920px;
+      margin-top: 12px;
       color: var(--muted);
+      font-size: 13px;
+      font-style: normal;
     }}
-    ul {{
-      padding-left: 24px;
-      margin: 8px auto 20px;
-    }}
-    li {{ margin: 6px 0; }}
+    details {{ max-width: 920px; margin: 10px auto 18px; color: var(--muted); font-size: 13px; }}
+    summary {{ cursor: pointer; color: var(--accent); font-weight: 650; }}
+    ul {{ padding-left: 22px; margin: 10px auto 20px; }}
+    li {{ margin: 7px 0; }}
+    .brief-section {{ max-width: 920px; margin: 0 auto; }}
+    .story-grid {{ display: block; }}
+    .story {{ min-width: 0; }}
+    .story + .story {{ border-top: 1px solid var(--line); margin-top: 26px; padding-top: 4px; }}
+    .quick-stories .story p:has(> strong:first-child) {{ font-size: 16px; }}
+    .quick-stories .story p:not(:has(> strong:first-child)) {{ font-size: 14px; line-height: 1.65; }}
+    .story > hr {{ display: none; }}
     @media (max-width: 760px) {{
-      body {{
-        padding: 0 18px;
-        font-size: 15px;
-        line-height: 1.75;
-      }}
+      body {{ padding: 34px 18px 64px 24px; font-size: 15px; line-height: 1.72; }}
       body > * {{ max-width: 100%; }}
-      h1 {{ margin-top: 28px; }}
-      table {{ table-layout: auto; }}
-      td:first-child, th:first-child {{ width: 120px; }}
+      h1 {{ font-size: clamp(30px, 10vw, 42px); }}
+      h2 {{ margin-top: 46px; font-size: 20px; }}
+      table {{ display: block; overflow-x: auto; }}
+      td:first-child {{ width: 108px; min-width: 108px; }}
+      p:has(> strong:first-child) {{ font-size: 17px; }}
+      .story {{ border-top: 1px solid var(--line); padding-top: 6px; }}
     }}
+    @media (prefers-reduced-motion: reduce) {{ html {{ scroll-behavior: auto; }} }}
   </style>
 </head>
 <body>
 {body}
+<script>
+  (() => {{
+    const classFor = (text) => {{
+      if (text.includes("头条精选")) return "top-stories";
+      if (text.includes("核心动态")) return "core-stories";
+      if (text.includes("值得关注")) return "watch-stories";
+      if (text.includes("快速浏览")) return "quick-stories";
+      return "support-section";
+    }};
+    const headings = [...document.querySelectorAll("body > h2")];
+    headings.forEach((heading) => {{
+      const section = document.createElement("section");
+      section.className = `brief-section ${{classFor(heading.textContent)}}`;
+      heading.before(section);
+      section.append(heading);
+      while (section.nextSibling && section.nextSibling.tagName !== "H2") {{
+        section.append(section.nextSibling);
+      }}
+      if (!section.classList.contains("support-section")) {{
+        const grid = document.createElement("div");
+        grid.className = "story-grid";
+        const nodes = [...section.childNodes].filter(node => node !== heading);
+        let story = null;
+        nodes.forEach((node) => {{
+          const startsStory = node.nodeType === 1 && node.tagName === "P" && node.querySelector(":scope > strong:first-child");
+          if (startsStory) {{
+            story = document.createElement("article");
+            story.className = "story";
+            grid.append(story);
+          }}
+          if (story) story.append(node);
+          else section.append(node);
+        }});
+        section.append(grid);
+      }}
+    }});
+  }})();
+</script>
 </body>
 </html>
 """
@@ -377,6 +429,26 @@ def select_briefing_rows(rows, full_max: int, event_value_threshold: float) -> l
     return selected
 
 
+def select_briefing_sections(
+    rows, full_max: int, core_threshold: float, watch_threshold: float,
+    quick_threshold: float, core_max: int, watch_max: int,
+) -> dict[str, list]:
+    eligible = [row for row in sorted(rows, key=event_value_score, reverse=True) if is_daily_worthy(row)]
+    core = [row for row in eligible if event_value_score(row) >= core_threshold][:core_max]
+    used = {row["cluster_uid"] for row in core}
+    watch = [
+        row for row in eligible
+        if row["cluster_uid"] not in used and event_value_score(row) >= watch_threshold
+    ][:watch_max]
+    used.update(row["cluster_uid"] for row in watch)
+    remaining = max(full_max - len(core) - len(watch), 0)
+    quick = [
+        row for row in eligible
+        if row["cluster_uid"] not in used and event_value_score(row) >= quick_threshold
+    ][:remaining]
+    return {"core": core, "watch": watch, "quick": quick}
+
+
 def event_value_score(row) -> float:
     title = display_title(row)
     summary = editorial_summary(row)
@@ -385,15 +457,19 @@ def event_value_score(row) -> float:
     information_density = score_information_density(text)
     impact = score_impact(text, row["dimension_label"])
     credibility = score_source_credibility(row)
+    technical_value = score_technical_value(text, row["dimension_label"])
+    primary_source = score_primary_source(row)
     cross_source = min(float(row.get("source_count") or 1) / 3, 1.0)
     freshness = min(float(row.get("cluster_score") or 0), 1.0)
     noise = score_noise(text, title, summary)
     score = (
-        information_density * 0.30
-        + impact * 0.25
-        + credibility * 0.20
-        + cross_source * 0.15
-        + freshness * 0.10
+        information_density * 0.22
+        + impact * 0.18
+        + credibility * 0.18
+        + technical_value * 0.22
+        + primary_source * 0.15
+        + cross_source * 0.03
+        + freshness * 0.02
         - noise
     )
     return round(max(score, 0), 4)
@@ -431,6 +507,35 @@ def score_source_credibility(row) -> float:
     return min(best + cross, 1.0)
 
 
+def score_technical_value(text: str, label: str) -> float:
+    score = 0.18
+    technical_terms = [
+        "API", "开源", "模型权重", "技术白皮书", "论文", "基准", "数据集", "推理", "训练",
+        "上下文", "Agent", "智能体", "LoRA", "GPU", "CUDA", "Triton", "Flash Attention",
+        "代码", "编程", "部署", "架构", "协议", "机器人", "VLA", "证明", "算法",
+    ]
+    score += min(sum(0.09 for term in technical_terms if re.search(re.escape(term), text, flags=re.I)), 0.63)
+    if label in {"AI编程/Agent", "技术突破", "硬件/具身智能"}:
+        score += 0.16
+    if re.search(r"(教程|方法|实现|工作流|可复现|源码|白皮书)", text, flags=re.I):
+        score += 0.12
+    return min(score, 1.0)
+
+
+def score_primary_source(row) -> float:
+    materials = row.get("source_materials") or []
+    if any(item.get("is_official_source") for item in materials):
+        return 1.0
+    if any(item.get("is_primary_source") for item in materials):
+        return 0.9
+    names = parse_json(row.get("source_names_json"))
+    if any(source_priority_score(name) >= 0.9 for name in names):
+        return 0.85
+    if any(str(name).startswith("X：") for name in names):
+        return 0.35
+    return 0.5
+
+
 def score_noise(text: str, title: str, summary: str) -> float:
     penalty = 0.0
     weak_patterns = [
@@ -438,6 +543,10 @@ def score_noise(text: str, title: str, summary: str) -> float:
         "提到推进", "这个 skill 看着不错", "GM", "点击查看", "了解更多",
     ]
     penalty += sum(0.16 for pattern in weak_patterns if pattern.lower() in text.lower())
+    if re.search(r"(掐架|隔空.*争|嘲讽|念念不忘|口水战)", title):
+        penalty += 0.20
+    if re.search(r"(待发|可能发布|据传|传闻|预计.*发布)", title + " " + summary):
+        penalty += 0.14
     if is_bad_generated_title(title):
         penalty += 0.30
     if mostly_english(summary) and count_cjk(summary) < 25:
@@ -500,6 +609,8 @@ def build_trends(rows, trend_count: int) -> list[dict]:
 
 
 def make_one_liner(rows) -> str:
+    if not rows:
+        return "今天的采集池里暂无达到日报阈值的核心动态，建议先降低筛选阈值或补充订阅源后再判断主线。"
     top = rows[0]
     second = rows[1] if len(rows) > 1 else None
     top_title = display_title(top)
@@ -688,6 +799,7 @@ def is_daily_worthy(row) -> bool:
     material = source_material_text(row)
     summary = editorial_summary(row)
     text = f"{title} {summary} {material}"
+    decision_text = f"{title} {summary}"
     reject_patterns = [
         "参与我们的",
         "测验",
@@ -705,7 +817,7 @@ def is_daily_worthy(row) -> bool:
         "未给出任何",
         "无法在摘要中提及",
     ]
-    if any(pattern.lower() in text.lower() for pattern in reject_patterns):
+    if any(pattern.lower() in decision_text.lower() for pattern in reject_patterns):
         return False
     if is_bad_generated_title(title):
         return False
@@ -735,9 +847,18 @@ def rank_event_sources(row) -> list[dict]:
         name = item.get("source_name") or ""
         if not name:
             continue
-        if any(source["name"] == name for source in sources):
+        existing = next((source for source in sources if source["name"] == name), None)
+        if existing:
+            existing["is_primary_source"] = bool(item.get("is_primary_source"))
+            existing["is_official_source"] = bool(item.get("is_official_source"))
             continue
-        sources.append({"name": name, "url": item.get("url") or "", "score": source_priority_score(name)})
+        sources.append({
+            "name": name,
+            "url": item.get("url") or "",
+            "score": source_priority_score(name),
+            "is_primary_source": bool(item.get("is_primary_source")),
+            "is_official_source": bool(item.get("is_official_source")),
+        })
     sources.sort(key=lambda source: source["score"], reverse=True)
     return sources
 
@@ -932,6 +1053,8 @@ def format_reference_details(row) -> str:
 
 
 def format_footer_sources(rows, limit: int) -> str:
+    if not rows:
+        return "暂无达到日报阈值的来源"
     names = []
     for row in rows:
         for source in (row.get("best_sources") or rank_event_sources(row)):

@@ -55,6 +55,11 @@ Daily dedupe is resolved after all valid current-window items are inserted.
 
 Same-day duplicate resolution must be quality-based, not insertion-order-based.
 
+Similarity groups may be transitive: A can match B and B can match C even when
+A does not directly match C. Never assume every member directly matches the
+chosen representative. Only mark a duplicate when a concrete pairwise rule
+returns decision evidence; otherwise keep the member eligible for later checks.
+
 `item_quality_score` currently favors:
 
 - primary/first-hand sources

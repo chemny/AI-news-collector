@@ -1,5 +1,5 @@
 project:
-  name: media-workflow
+  name: ai-news-collector
   data_dir: ./data
   database_path: ./data/media_sources.sqlite
   timezone: Asia/Shanghai
@@ -53,6 +53,9 @@ sources:
       - arxiv
     limit: 15
     registry_path: ./examples/source_registry.yaml
+    web_monitor_state_dir: ./data/web_monitor_state
+    registry_web_monitor_deep: false
+    registry_web_monitor_allow_undated: false
     registry_statuses:
       - owned
       - verify

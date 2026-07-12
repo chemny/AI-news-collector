@@ -79,9 +79,24 @@ def summarize_registry(registry_sources: list[dict[str, Any]]) -> dict[str, Coun
     return {
         "by_group": Counter(src.get("source_group") or "unknown" for src in registry_sources),
         "by_status": Counter(src.get("migration_status") or "unknown" for src in registry_sources),
+        "by_collection_tier": Counter(src.get("collection_tier") or infer_collection_tier(src) for src in registry_sources),
         "by_fetch_method": Counter(src.get("fetch_method") or "unknown" for src in registry_sources),
         "by_cost": Counter(src.get("cost_level") or "unknown" for src in registry_sources),
     }
+
+
+def infer_collection_tier(src: dict[str, Any]) -> str:
+    fetch_method = src.get("fetch_method")
+    fallback_method = src.get("fallback_method")
+    if fetch_method in {"rss", "public_api", "x_api", "x_rss"} or src.get("rss"):
+        return "stable_direct"
+    if fetch_method in {"web_monitor", "github_or_web_monitor"}:
+        return "web_monitor"
+    if fallback_method == "aihot":
+        return "fallback_aihot"
+    if fetch_method == "manual_review":
+        return "manual_review"
+    return "unknown"
 
 
 def build_coverage(registry_sources: list[dict[str, Any]], rows: list[sqlite3.Row]) -> dict[str, Any]:
@@ -99,10 +114,14 @@ def build_coverage(registry_sources: list[dict[str, Any]], rows: list[sqlite3.Ro
 
     covered = []
     gaps = []
-    not_collectable = []
+    web_monitor_gaps = []
+    fallback_only = []
+    manual_review = []
+    disabled = []
     for src in registry_sources:
         source_id = src.get("id")
         rows_for_source = by_registry_id.get(source_id, [])
+        collection_tier = src.get("collection_tier") or infer_collection_tier(src)
         new_count = sum(1 for row in rows_for_source if row["status"] == "new")
         total_count = len(rows_for_source)
         record = {
@@ -113,6 +132,7 @@ def build_coverage(registry_sources: list[dict[str, Any]], rows: list[sqlite3.Ro
             "migration_status": src.get("migration_status"),
             "fetch_method": src.get("fetch_method"),
             "fallback_method": src.get("fallback_method"),
+            "collection_tier": collection_tier,
             "criticality": src.get("criticality"),
             "priority": src.get("priority") or 0,
             "reliability": src.get("reliability") or 0,
@@ -123,16 +143,29 @@ def build_coverage(registry_sources: list[dict[str, Any]], rows: list[sqlite3.Ro
         }
         if total_count:
             covered.append(record)
-        elif src.get("enabled", True) and src.get("migration_status") in {"owned", "verify"}:
-            if not src.get("rss") and src.get("fetch_method") not in {"public_api", "x_api", "x_rss"}:
-                not_collectable.append(record)
-            else:
+        elif not src.get("enabled", True):
+            disabled.append(record)
+        elif src.get("migration_status") in {"owned", "verify"}:
+            if collection_tier == "web_monitor":
+                web_monitor_gaps.append(record)
+            elif collection_tier == "fallback_aihot":
+                fallback_only.append(record)
+            elif collection_tier == "manual_review":
+                manual_review.append(record)
+            elif src.get("rss") or src.get("fetch_method") in {"public_api", "x_api", "x_rss", "rss"}:
                 gaps.append(record)
+            elif src.get("fallback_method") == "aihot":
+                fallback_only.append(record)
+            else:
+                manual_review.append(record)
 
     return {
         "covered": covered,
         "gaps": sorted(gaps, key=lambda x: (x["criticality"] != "high", -float(x["priority"] or 0), x["name"] or "")),
-        "not_collectable": sorted(not_collectable, key=lambda x: (x["criticality"] != "high", -float(x["priority"] or 0), x["name"] or "")),
+        "web_monitor_gaps": sorted(web_monitor_gaps, key=lambda x: (x["criticality"] != "high", -float(x["priority"] or 0), x["name"] or "")),
+        "fallback_only": sorted(fallback_only, key=lambda x: (x["criticality"] != "high", -float(x["priority"] or 0), x["name"] or "")),
+        "manual_review": sorted(manual_review, key=lambda x: (x["criticality"] != "high", -float(x["priority"] or 0), x["name"] or "")),
+        "disabled": sorted(disabled, key=lambda x: (x["criticality"] != "high", -float(x["priority"] or 0), x["name"] or "")),
         "aihot_source_names": aihot_source_names,
         "connector_source_names": connector_source_names,
     }
@@ -169,8 +202,11 @@ def render_report(
         f"- Collected source_items: `{len(rows)}`",
         f"- Final new items: `{len(new_rows)}`",
         f"- Registry sources with direct output: `{len(coverage['covered'])}`",
-        f"- Collectable registry gaps: `{len(coverage['gaps'])}`",
-        f"- Sources needing non-RSS collection path: `{len(coverage['not_collectable'])}`",
+        f"- Stable direct sources without bucket output: `{len(coverage['gaps'])}`",
+        f"- Web monitor sources without bucket output: `{len(coverage['web_monitor_gaps'])}`",
+        f"- AIHOT fallback-only gaps: `{len(coverage['fallback_only'])}`",
+        f"- Manual review gaps: `{len(coverage['manual_review'])}`",
+        f"- Disabled registry sources: `{len(coverage['disabled'])}`",
         "",
         "## Registry Portfolio",
         "",
@@ -182,6 +218,10 @@ def render_report(
         "",
         counter_table(summary["by_status"], ("Status", "Count")),
         "",
+        "### By Collection Tier",
+        "",
+        counter_table(summary["by_collection_tier"], ("Collection tier", "Count")),
+        "",
         "### By Fetch Method",
         "",
         counter_table(summary["by_fetch_method"], ("Fetch method", "Count")),
@@ -191,14 +231,22 @@ def render_report(
     ]
     lines.append(
         table(
-            ["ID", "Name", "Group", "Role", "New", "Total"],
+            ["ID", "Name", "Tier", "Group", "Role", "New", "Total"],
             [
-                [item["id"], item["name"], item["source_group"], item["coverage_role"], item["new_count"], item["total_count"]]
+                [
+                    item["id"],
+                    item["name"],
+                    item["collection_tier"],
+                    item["source_group"],
+                    item["coverage_role"],
+                    item["new_count"],
+                    item["total_count"],
+                ]
                 for item in sorted(coverage["covered"], key=lambda x: (-x["new_count"], x["name"] or ""))
             ],
         )
     )
-    lines.extend(["", "## Collectable Gaps", ""])
+    lines.extend(["", "## Stable Direct Sources Without Bucket Output", ""])
     lines.append(
         table(
             ["ID", "Name", "Criticality", "Method", "Fallback", "Priority"],
@@ -208,13 +256,50 @@ def render_report(
             ],
         )
     )
-    lines.extend(["", "## Needs Non-RSS Collection Path", ""])
+    lines.extend(["", "## Web Monitor Sources Without Bucket Output", ""])
     lines.append(
         table(
             ["ID", "Name", "Group", "Criticality", "Method", "Fallback"],
             [
                 [item["id"], item["name"], item["source_group"], item["criticality"], item["fetch_method"], item["fallback_method"]]
-                for item in coverage["not_collectable"]
+                for item in coverage["web_monitor_gaps"]
+            ],
+        )
+    )
+    lines.extend(["", "## AIHOT Fallback-Only Gaps", ""])
+    lines.append(
+        table(
+            ["ID", "Name", "Group", "Criticality", "Method", "Fallback"],
+            [
+                [item["id"], item["name"], item["source_group"], item["criticality"], item["fetch_method"], item["fallback_method"]]
+                for item in coverage["fallback_only"]
+            ],
+        )
+    )
+    lines.extend(["", "## Manual Review Gaps", ""])
+    lines.append(
+        table(
+            ["ID", "Name", "Group", "Criticality", "Method", "Fallback"],
+            [
+                [item["id"], item["name"], item["source_group"], item["criticality"], item["fetch_method"], item["fallback_method"]]
+                for item in coverage["manual_review"]
+            ],
+        )
+    )
+    lines.extend(["", "## Disabled Registry Sources", ""])
+    lines.append(
+        table(
+            ["ID", "Name", "Group", "Criticality", "Method", "Reason"],
+            [
+                [
+                    item["id"],
+                    item["name"],
+                    item["source_group"],
+                    item["criticality"],
+                    item["fetch_method"],
+                    "disabled in source_registry",
+                ]
+                for item in coverage["disabled"]
             ],
         )
     )
@@ -252,7 +337,10 @@ def main() -> None:
         "source_items": len(rows),
         "covered": len(coverage["covered"]),
         "gaps": len(coverage["gaps"]),
-        "not_collectable": len(coverage["not_collectable"]),
+        "web_monitor_gaps": len(coverage["web_monitor_gaps"]),
+        "fallback_only": len(coverage["fallback_only"]),
+        "manual_review": len(coverage["manual_review"]),
+        "disabled": len(coverage["disabled"]),
         "report": str(output),
     }, ensure_ascii=False, indent=2))
 
