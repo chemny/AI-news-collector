@@ -68,14 +68,36 @@ The Agent will choose the installation method for the current client, check depe
 
 ## Requirements
 
-Python 3.11+ is recommended. Optional Python packages are declared in `requirements.txt`.
+Python 3.11+ is required. Runtime packages are declared in `requirements.txt`:
+
+- `PyYAML` for configuration loading
+- `tzdata` for reliable IANA timezone support, especially on Windows
+
+The installing Agent should install these packages and run the environment
+diagnostic before the first collection.
 
 ## Quick Start
 
 From the repository root:
 
 ```bash
+python3 scripts/doctor.py
 python3 scripts/workflow.py --config examples/sources.yaml --mode full
+```
+
+The example configuration disables the less reliable X/Nitter adapter, making
+it the recommended first-success path. After that succeeds, use the full
+runtime configuration:
+
+```bash
+python3 scripts/workflow.py --config config/sources.yaml --mode full
+```
+
+Windows PowerShell:
+
+```powershell
+py -3 scripts\doctor.py
+py -3 scripts\workflow.py --config examples\sources.yaml --mode full
 ```
 
 For an ad-hoc rolling window, use `--hours` so collection and curation share
@@ -94,6 +116,16 @@ account or feed failures preserve usable results while marking the source as
 Collection reports separate records newly inserted by the current run from the
 current daily-bucket totals, so an idempotent retry is not misread as a small
 collection.
+
+## Verification
+
+After installation, send this to your Agent:
+
+```text
+Run the AI-news-collector environment diagnostic, then use the example
+configuration to generate a 24-hour AI briefing. Confirm that the Markdown and
+HTML files exist and report any partial or failed sources.
+```
 
 This runs:
 
@@ -135,13 +167,18 @@ python3 scripts/report_builder_activity.py --db data/media_sources.sqlite --days
 Use [`config/sources.yaml`](config/sources.yaml) for the local runtime. Use
 [`examples/sources.yaml`](examples/sources.yaml) only as a portable template.
 
-The local runtime config points at the skill-owned data directory:
+Runtime paths are resolved relative to the Skill root, not the Agent's current
+working directory. Required output folders are created automatically on first
+run:
 
 ```yaml
 project:
   data_dir: data
   database_path: data/media_sources.sqlite
 ```
+
+Local runtime output such as `data/`, SQLite databases, `__pycache__/`, and
+`.DS_Store` is ignored and should not be committed.
 
 Recommended source roles:
 
@@ -159,18 +196,22 @@ AIHOT is an external curated signal, not the local source of truth. For controll
 
 Static compatibility review:
 
-- Codex: supported by standard root-level `SKILL.md`.
-- Claude Code: expected to work as a root-level skill directory.
-- OpenClaw: expected to work as a self-contained skill directory.
+- Codex: tested on macOS with a clean repository copy.
+- Claude Code: structurally compatible, not runtime-tested.
+- OpenClaw: structurally compatible, not runtime-tested.
+- macOS: tested.
+- Linux: statically reviewed, not runtime-tested.
+- Windows: statically reviewed with relative paths, `py -3` commands, automatic
+  directory creation, and `tzdata`; not runtime-tested.
 
-Only Codex-style local execution has been exercised in this repository preparation. Claude Code and OpenClaw should be verified in their own runtimes before claiming tested support.
+Do not interpret structural compatibility as a claim of full runtime testing.
 
 ## Repository Structure
 
 ```text
 SKILL.md          Skill instructions and workflow contract
 config/           Runtime source, profile, scoring, and briefing configuration
-scripts/          Collection, normalization, curation, briefing, and validation tools
+scripts/          Collection, diagnostics, normalization, curation, briefing, and validation tools
 references/       Storage, adapter, quality, and deduplication contracts
 tests/            Regression tests for deduplication and briefing quality
 assets/           Public documentation screenshots

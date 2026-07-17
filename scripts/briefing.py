@@ -11,7 +11,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from briefing_config import load_simple_yaml
-from collect import load_config
+from collect import load_config, resolve_input_path, resolve_runtime_path
 from db import connect, init_db
 
 try:
@@ -31,14 +31,15 @@ def main() -> None:
     parser.add_argument("--hours", type=int, help="Rolling window label for the rendered briefing")
     args = parser.parse_args()
 
-    config = load_config(args.config)
+    config_path = resolve_input_path(args.config)
+    config = load_config(str(config_path))
     daily_bucket = args.date or datetime.now().date().isoformat()
-    template_path = args.template or str(Path(args.config).with_name("briefing_template.yaml"))
+    template_path = str(resolve_input_path(args.template)) if args.template else str(config_path.with_name("briefing_template.yaml"))
     template = load_simple_yaml(template_path).get("briefing") or {}
     conn = connect(config["project"]["database_path"])
     init_db(conn)
     briefing = build_briefing_data(conn, daily_bucket, template, args.hours)
-    out_dir = Path(template.get("output_dir") or Path(config["project"]["data_dir"]) / "briefings")
+    out_dir = Path(resolve_runtime_path(template.get("output_dir")) or Path(config["project"]["data_dir"]) / "briefings")
     out_dir.mkdir(parents=True, exist_ok=True)
     md_path = out_dir / f"{daily_bucket}.ai-hot-brief.md"
     html_path = out_dir / f"{daily_bucket}.ai-hot-brief.html"

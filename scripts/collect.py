@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import importlib
 import json
+import os
 import shutil
 import sys
 import uuid
@@ -38,15 +39,19 @@ from report import write_report
 
 
 def load_config(path: str | None) -> dict:
-    if path and Path(path).exists():
-        text = Path(path).read_text(encoding="utf-8")
-        if path.endswith((".yaml", ".yml")):
+    if path:
+        config_path = resolve_input_path(path)
+        text = config_path.read_text(encoding="utf-8")
+        if config_path.suffix in (".yaml", ".yml"):
             if yaml is not None:
-                return yaml.safe_load(text)
-            return load_simple_yaml(text)
-        return json.loads(text)
+                config = yaml.safe_load(text) or {}
+            else:
+                config = load_simple_yaml(text)
+        else:
+            config = json.loads(text)
+        return prepare_runtime_config(config)
 
-    return {
+    return prepare_runtime_config({
         "project": {
             "data_dir": str(SKILL_DIR / "data"),
             "database_path": str(SKILL_DIR / "data/media_sources.sqlite"),
@@ -72,7 +77,73 @@ def load_config(path: str | None) -> dict:
                 "feeds": ["x", "podcasts", "blogs"],
             },
         },
-    }
+    })
+
+
+def resolve_input_path(value: str | Path, base_dir: Path = SKILL_DIR) -> Path:
+    expanded = Path(os.path.expandvars(os.path.expanduser(str(value))))
+    if expanded.is_absolute():
+        candidate = expanded
+    elif expanded.exists():
+        candidate = expanded.resolve()
+    else:
+        candidate = (base_dir / expanded).resolve()
+    if not candidate.exists():
+        raise FileNotFoundError(f"Input file does not exist: {candidate}")
+    return candidate
+
+
+def resolve_runtime_path(value: str | Path | None, base_dir: Path = SKILL_DIR) -> str | None:
+    if value is None:
+        return None
+    expanded = os.path.expandvars(os.path.expanduser(str(value))).replace("${SKILL_DIR}", str(SKILL_DIR))
+    path = Path(expanded)
+    if path.is_absolute():
+        return str(path)
+    return str((base_dir / path).resolve())
+
+
+def prepare_runtime_config(config: dict) -> dict:
+    project = config.setdefault("project", {})
+    collection = config.setdefault("collection", {})
+    project.setdefault("data_dir", "data")
+    project.setdefault("database_path", "data/media_sources.sqlite")
+    collection.setdefault("raw_dir", "data/raw")
+    collection.setdefault("report_dir", "data/reports")
+
+    for section, keys in (
+        (project, ("data_dir", "database_path")),
+        (collection, ("raw_dir", "report_dir")),
+    ):
+        for key in keys:
+            if section.get(key):
+                section[key] = resolve_runtime_path(section[key])
+
+    for source in config.get("sources", {}).values():
+        for key in ("profiles_path", "registry_path", "web_monitor_state_dir"):
+            if source.get(key):
+                source[key] = resolve_runtime_path(source[key])
+
+    ensure_runtime_dirs(config)
+    return config
+
+
+def ensure_runtime_dirs(config: dict) -> None:
+    project = config.get("project", {})
+    collection = config.get("collection", {})
+    for path_value in (
+        project.get("data_dir"),
+        collection.get("raw_dir"),
+        collection.get("report_dir"),
+    ):
+        if path_value:
+            Path(path_value).mkdir(parents=True, exist_ok=True)
+    if project.get("database_path"):
+        Path(project["database_path"]).parent.mkdir(parents=True, exist_ok=True)
+    for source in config.get("sources", {}).values():
+        state_dir = source.get("web_monitor_state_dir")
+        if state_dir:
+            Path(state_dir).mkdir(parents=True, exist_ok=True)
 
 
 def parse_scalar(value: str):

@@ -1,7 +1,8 @@
 ---
 name: AI-news-collector
 description: AI news collector. Daily media information collection skill for self-media workflows. Use this whenever the user wants to collect the past 24 hours of AI/media/news/materials, build a daily briefing source pool, run source collection, normalize third-party skill outputs, store collected items in SQLite, deduplicate same-day and recent-day news, or prepare source cards for topic selection. This skill should trigger for "信息采集", "日报采集", "抓取今天资讯", "过去24小时", "source cards", "采集素材", "更新素材库", "去重新闻", and similar requests.
-version: 0.2.0
+metadata:
+  version: "0.2.1"
 ---
 
 # AI news collector
@@ -63,20 +64,20 @@ configured `full_items_max`.
 Use:
 
 ```bash
-python scripts/collect.py --config /path/to/config/sources.yaml --mode daily
+python3 scripts/collect.py --config config/sources.yaml --mode daily
 ```
 
 For the combined self-media intelligence workflow, use:
 
 ```bash
-python scripts/workflow.py --config /path/to/config/sources.yaml --mode full
+python3 scripts/workflow.py --config config/sources.yaml --mode full
 ```
 
 For an ad-hoc rolling window, apply the same boundary to collection and
 curation through the workflow command:
 
 ```bash
-python scripts/workflow.py --config /path/to/config/sources.yaml --mode full --hours 6
+python3 scripts/workflow.py --config config/sources.yaml --mode full --hours 6
 ```
 
 Do not change only the collection window while curating the whole daily bucket;
@@ -85,7 +86,7 @@ that would mix older same-day records into a shorter rolling report.
 For source asset coverage:
 
 ```bash
-python scripts/source_coverage_report.py --registry /path/to/source_registry.yaml --db /path/to/media_sources.sqlite --date YYYY-MM-DD
+python3 scripts/source_coverage_report.py --registry config/source_registry.yaml --db data/media_sources.sqlite --date YYYY-MM-DD
 ```
 
 ## Modes
@@ -110,10 +111,14 @@ Higher-level workflow modes:
 Examples:
 
 ```bash
-python scripts/collect.py --mode daily --source aihot_selected
-python scripts/collect.py --mode backfill --days 7
-python scripts/collect.py --mode report --date 2026-05-28
+python3 scripts/doctor.py
+python3 scripts/collect.py --config config/sources.yaml --mode daily --source aihot_selected
+python3 scripts/collect.py --config config/sources.yaml --mode backfill --days 7
+python3 scripts/collect.py --config config/sources.yaml --mode report --date 2026-05-28
 ```
+
+On Windows PowerShell, replace `python3` with `py -3` and use backslashes in
+paths when preferred, for example `py -3 scripts\doctor.py`.
 
 ## Storage Contract
 

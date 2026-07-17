@@ -12,7 +12,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from briefing_config import default_dimensions, load_simple_yaml
-from collect import load_config
+from collect import load_config, resolve_input_path
 from db import connect, init_db, replace_event_clusters, replace_topic_candidates
 
 
@@ -25,11 +25,12 @@ def main() -> None:
     parser.add_argument("--hours", type=int, help="Only curate items published in the latest N hours")
     args = parser.parse_args()
 
-    config = load_config(args.config)
+    config_path = resolve_input_path(args.config)
+    config = load_config(str(config_path))
     conn = connect(config["project"]["database_path"])
     init_db(conn)
     daily_bucket = args.date or datetime.now().date().isoformat()
-    dimensions_path = args.dimensions or str(Path(args.config).with_name("briefing_dimensions.yaml"))
+    dimensions_path = str(resolve_input_path(args.dimensions)) if args.dimensions else str(config_path.with_name("briefing_dimensions.yaml"))
     dimensions = load_simple_yaml(dimensions_path).get("dimensions") or default_dimensions()
 
     published_after = None

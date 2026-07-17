@@ -68,14 +68,34 @@ Agent 会根据当前客户端完成安装、依赖检查和加载验证。
 
 ## 运行要求
 
-建议使用 Python 3.11+。可选 Python 依赖统一声明在 `requirements.txt`。
+需要 Python 3.11+。运行依赖统一声明在 `requirements.txt`：
+
+- `PyYAML`：读取配置文件
+- `tzdata`：确保 IANA 时区可用，尤其是 Windows 环境
+
+安装 Agent 应在首次采集前安装这些依赖，并运行环境诊断。
 
 ## 快速开始
 
 在仓库根目录运行：
 
 ```bash
+python3 scripts/doctor.py
 python3 scripts/workflow.py --config examples/sources.yaml --mode full
+```
+
+示例配置默认关闭稳定性较低的 X/Nitter 适配器，适合作为首次成功路径。
+确认示例流程正常后，再运行完整配置：
+
+```bash
+python3 scripts/workflow.py --config config/sources.yaml --mode full
+```
+
+Windows PowerShell：
+
+```powershell
+py -3 scripts\doctor.py
+py -3 scripts\workflow.py --config examples\sources.yaml --mode full
 ```
 
 临时生成滚动时间窗简报时，使用 `--hours` 同时约束采集与聚类，例如：
@@ -87,6 +107,15 @@ python3 scripts/workflow.py --config config/sources.yaml --mode full --hours 6
 `full` 模式会在生成简报后自动执行质量闸门。只有来源覆盖限制已经披露、最终入选内容具有中文标题和摘要、Markdown 与 HTML 文件均存在且非空时，流程才会成功结束。单个账号或 Feed 失败不会丢弃其他可用结果，但对应来源会标记为 `partial` 或 `failed`。
 
 采集报告会分别显示“本次新增记录”和“当前日期桶总记录”，避免失败重跑后把幂等复用的数据误解为本轮新增。
+
+## 安装验证
+
+安装完成后，把下面这句话发送给 Agent：
+
+```text
+运行 AI-news-collector 的环境诊断，然后使用示例配置生成一份过去24小时的
+AI 简报。确认 Markdown 和 HTML 文件都存在，并报告部分失败或完全失败的信息源。
+```
 
 这个命令会依次执行：
 
@@ -129,13 +158,17 @@ python3 scripts/report_builder_activity.py --db data/media_sources.sqlite --days
 本机运行使用 [`config/sources.yaml`](config/sources.yaml)。[`examples/sources.yaml`](examples/sources.yaml)
 只作为可迁移模板参考。
 
-本机运行配置指向 skill 内部数据目录：
+运行路径始终相对于 Skill 根目录解析，不受 Agent 当前工作目录影响。
+首次运行会自动创建所需输出目录：
 
 ```yaml
 project:
   data_dir: data
   database_path: data/media_sources.sqlite
 ```
+
+`data/`、SQLite 数据库、`__pycache__/` 和 `.DS_Store` 等本地运行产物
+已被忽略，不应提交到仓库。
 
 来源角色建议：
 
@@ -153,18 +186,22 @@ AIHOT 是外部精选信号，不是本地 source of truth。长期建议把稳�
 
 静态兼容性检查：
 
-- Codex：支持标准根目录 `SKILL.md`。
-- Claude Code：预期可作为根目录 Skill 使用。
-- OpenClaw：预期可作为自包含 Skill 目录使用。
+- Codex：已在 macOS 上使用全新仓库副本实测。
+- Claude Code：结构兼容，尚未进行运行实测。
+- OpenClaw：结构兼容，尚未进行运行实测。
+- macOS：已实测。
+- Linux：已静态检查，尚未运行实测。
+- Windows：已静态检查相对路径、`py -3` 命令、目录自动创建和
+  `tzdata`，尚未运行实测。
 
-当前发布准备阶段只做了 Codex 风格本地执行验证；Claude Code 和 OpenClaw 需要在对应运行环境里再做实测。
+结构兼容不等于已经完成全部运行环境实测。
 
 ## 仓库结构
 
 ```text
 SKILL.md          Skill 使用说明与工作流契约
 config/           信息源、账号、评分和简报配置
-scripts/          采集、标准化、聚类、简报和验证脚本
+scripts/          采集、环境诊断、标准化、聚类、简报和验证脚本
 references/       存储、适配器、质量和去重规则
 tests/            去重与简报质量回归测试
 assets/           公开文档截图

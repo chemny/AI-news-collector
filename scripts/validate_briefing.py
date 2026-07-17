@@ -7,7 +7,7 @@ from pathlib import Path
 
 from briefing import build_briefing_data
 from briefing_config import load_simple_yaml
-from collect import load_config
+from collect import load_config, resolve_input_path, resolve_runtime_path
 from db import connect, init_db
 
 
@@ -39,13 +39,14 @@ def main() -> None:
     parser.add_argument("--date")
     parser.add_argument("--hours", type=int)
     args = parser.parse_args()
-    config = load_config(args.config)
+    config_path = resolve_input_path(args.config)
+    config = load_config(str(config_path))
     daily_bucket = args.date or datetime.now().date().isoformat()
-    template_path = Path(args.config).with_name("briefing_template.yaml")
+    template_path = config_path.with_name("briefing_template.yaml")
     template = load_simple_yaml(str(template_path)).get("briefing") or {}
     conn = connect(config["project"]["database_path"])
     init_db(conn)
-    output_dir = Path(template.get("output_dir") or Path(config["project"]["data_dir"]) / "briefings")
+    output_dir = Path(resolve_runtime_path(template.get("output_dir")) or Path(config["project"]["data_dir"]) / "briefings")
     result = validate_briefing(conn, daily_bucket, template, output_dir, args.hours)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if result["errors"]:
