@@ -1,7 +1,11 @@
 # AIHOT v1 local adapter validation (2026-11-16)
 
-The runtime adapter uses https://aihot.news/api/v1. This is a local change only;
-the publishing mirror and GitHub repository are not updated.
+The runtime adapter uses https://aihot.news/api/v1.
+
+2026-12-05: requests must not identify as `aihot-skill/0.3.0`. AIHOT retired that
+client on 2026-11-30 and answers every request from it with HTTP 410
+`skill_retired`. The adapter now sends `User-Agent: AI-news-collector/<version>`.
+AIHOT allows at most 150 requests per IP per hour across API, feeds and articles.
 
 - Items: cursor pagination, repeated/missing cursor detection, duplicate IDs suppressed.
 - A configurable `max_pages` (default 100) bounds requests; reaching it with more

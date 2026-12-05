@@ -10,7 +10,9 @@ from urllib.request import Request, urlopen
 # /api/public endpoint used `since` and `take`; v1 uses rolling windows and
 # cursor pagination, and provides structured source/link attribution.
 BASE_URL = "https://aihot.news/api/v1"
-UA = "aihot-skill/0.3.0 (local AI-news-collector)"
+# Identify as this collector, not as the AIHOT Skill: the server retires
+# old "aihot-skill/<version>" agents (HTTP 410 skill_retired) by name.
+UA = "AI-news-collector/0.2.3"
 
 
 def _get_json(url: str) -> dict:

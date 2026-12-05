@@ -214,10 +214,26 @@ def calculate_impact_score(text: str, dimension_id: str | None) -> float:
         "政策",
         "benchmark",
         "论文",
+        "开源",
+        "开放权重",
+        "收购",
+        # English sources: a concrete release, deal or ruling, not a brand mention.
+        "releases ",
+        "released ",
+        "launches ",
+        "launched ",
+        "open-weight",
+        "open weight",
+        "open-source",
+        "open source",
+        "raises $",
+        "acquires",
+        "acquisition",
+        "lawsuit",
+        "regulator",
     ]
-    for term in strong_terms:
-        if term in text:
-            score += 0.08
+    hits = sum(1 for term in strong_terms if term in text)
+    score += 0.08 * min(hits, 6)
     if dimension_id in {"funding", "model", "ai_coding", "policy"}:
         score += 0.12
     return min(score, 1.0)
@@ -235,6 +251,21 @@ def calculate_quality_penalty(text: str) -> float:
     ]
     if any(pattern in text for pattern in weak_patterns):
         penalty += 0.18
+    # Promotions, roundups and episode listings are rarely a topic on their own.
+    roundup_patterns = [
+        "sponsors-only",
+        "newsletter",
+        "news & analysis:",
+        "weekly roundup",
+        "this week in ",
+        "advent day",
+        "episode",
+        "podcast",
+        "周报",
+        "日报",
+    ]
+    if any(pattern in text for pattern in roundup_patterns):
+        penalty += 0.12
     if len(text) < 35:
         penalty += 0.10
     if any(term in text for term in ["torch.profiler", "初学者指南", "datasette", "llm-anthropic"]):
@@ -354,17 +385,12 @@ def infer_target_audience(cluster: dict) -> list[str]:
 
 
 def make_topic_title(cluster: dict, topic_type: str) -> str:
-    title = clean_text(cluster["title"], 80)
-    dimension = cluster["dimension_id"]
-    if topic_type == "analysis":
-        return f"{title}：这对开发者意味着什么？"
-    if topic_type == "case_study":
-        return f"从{title}看 AI 产品落地机会"
-    if topic_type == "explainer":
-        return f"{title}背后的规则变化是什么？"
-    if topic_type == "opinion" or dimension == "funding":
-        return f"{title}释放了什么行业信号？"
-    return f"{title}为什么值得关注？"
+    """Name the candidate by its event; angles and titles are written in planning.
+
+    A fixed question suffix ("为什么值得关注？") made every candidate read the
+    same and carried no information, so the event title is used as-is.
+    """
+    return clean_text(cluster["title"], 80)
 
 
 def make_core_question(cluster: dict, topic_type: str) -> str:

@@ -1,4 +1,5 @@
 import hashlib
+import html
 import json
 import math
 import re
@@ -92,10 +93,32 @@ def detect_language(text: str) -> str:
     return "unknown"
 
 
+_BLOCK_TAGS = re.compile(r"</?(?:p|br|div|li|ul|ol|h[1-6]|blockquote|tr|td|section|article)\b[^>]*>", re.I)
+_ANY_TAG = re.compile(r"<[^>]+>")
+_EMPTY_BRACKETS = re.compile(r"\(\s*[,，;；]?\s*\)|（\s*）|\[\s*\]")
+
+
+def strip_html(value: str) -> str:
+    """Turn an HTML fragment into plain text before any URL or noise removal.
+
+    Feeds often ship summaries as HTML. Removing URLs first would cut through
+    ``<a href="...">`` and leave fragments such as ``<a href=" Title``.
+    """
+    if "<" not in value and "&" not in value:
+        return value
+    value = _BLOCK_TAGS.sub(" ", value)
+    value = _ANY_TAG.sub("", value)
+    value = html.unescape(value)
+    # A stray "<" with no closing ">" (truncated upstream HTML) ends the text.
+    value = re.sub(r"<[a-zA-Z/][^>]*$", "", value)
+    return value
+
+
 def clean_inline_text(value: str | None, max_length: int | None = None) -> str | None:
     if value is None:
         return None
-    value = strip_emoji(str(value))
+    value = strip_html(str(value))
+    value = strip_emoji(value)
     value = re.sub(r"\s+", " ", str(value)).strip()
     if not value:
         return None
@@ -116,6 +139,8 @@ def clean_summary_text(value: str | None, source_type: str | None = None, max_le
     value = re.sub(r"@\w+", "", value)
     value = re.sub(r"#\w+", "", value)
     value = re.sub(r"(了解更多|阅读更多|learn more|read more)[:：]?\s*\S*", "", value, flags=re.I)
+    value = _EMPTY_BRACKETS.sub("", value)
+    value = re.sub(r"\s+([,.;:!?，。；：！？])", r"\1", value)
     value = re.sub(r"\s+", " ", value).strip(" ，。:：-")
     if not value:
         return None
@@ -133,6 +158,7 @@ def clean_content_text(value: str | None, max_length: int = 2000) -> str | None:
         return None
     value = re.sub(r"https?[:：]//\S+", "", value)
     value = re.sub(r"www\.\S+", "", value)
+    value = _EMPTY_BRACKETS.sub("", value)
     value = re.sub(r"\s+", " ", value).strip(" ，。:：-")
     if not value:
         return None
@@ -665,6 +691,25 @@ def infer_platform(raw: dict) -> str:
     return "other"
 
 
+INDEX_PAGE_TITLES = {
+    "announcements", "news", "newsroom", "blog", "blogs", "press", "press releases",
+    "press release", "updates", "latest news", "latest", "articles", "stories", "research",
+    "engineering", "changelog", "release notes", "events", "insights", "posts", "home",
+    "新闻", "新闻中心", "动态", "公告", "博客", "最新动态", "新闻动态", "产品动态", "公司新闻",
+}
+
+
+def is_index_page(title: str | None, url: str | None) -> bool:
+    """True for a section/listing page (e.g. /news/announcements titled
+    "Announcements") picked up by a web monitor instead of an article."""
+    name = re.sub(r"[\s|·\-–—:：]+", " ", (title or "")).strip().lower()
+    if name in INDEX_PAGE_TITLES:
+        return True
+    path = urlsplit(url or "").path.rstrip("/")
+    last = path.rsplit("/", 1)[-1].lower() if path else ""
+    return bool(last) and last.replace("-", " ") in INDEX_PAGE_TITLES and name in {"", last.replace("-", " ")}
+
+
 def normalize_item(raw: dict, raw_source: str, collected_at: str, daily_bucket: str) -> dict | None:
     url = raw.get("url") or raw.get("sourceUrl") or raw.get("link")
     if not url:
@@ -674,6 +719,8 @@ def normalize_item(raw: dict, raw_source: str, collected_at: str, daily_bucket: 
     source_type = infer_source_type(raw)
     content = clean_content_text(raw.get("content") or raw.get("transcript"))
     raw_title = clean_inline_text(raw.get("title") or raw.get("title_zh") or raw.get("name"))
+    if is_index_page(raw_title, canonical_url):
+        return None
     raw_summary_value = raw.get("summary") or raw.get("description")
     raw_summary = clean_summary_text(raw_summary_value, source_type, 200)
     text_fallback = clean_content_text(raw.get("text"), 2000)

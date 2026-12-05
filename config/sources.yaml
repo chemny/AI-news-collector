@@ -40,18 +40,20 @@ sources:
     mode: daily
 
   follow_builders:
-    enabled: false
+    enabled: true
     adapter: follow_builders
-    schedule: disabled
+    schedule: workflow_triggered
     feeds:
       - x
       - podcasts
       - blogs
 
   x_builders:
-    enabled: true
+    # Disabled 2026-12: public Nitter instances answer HTTP 410. Follow Builders
+    # (above) now supplies builder posts on X without scraping.
+    enabled: false
     adapter: x_builder_monitor
-    schedule: workflow_triggered
+    schedule: disabled
     profiles_path: config/builder_source_profiles.yaml
     nitter_instances:
       - https://nitter.net
@@ -69,7 +71,6 @@ sources:
       - hackernews
       - ai_newsletters
       - arxiv
-      - aihot
       - user
     limit: 15
     registry_path: config/source_registry.yaml
