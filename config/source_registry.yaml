@@ -505,7 +505,7 @@ external_curated_sources:
     source_group: external_curated
     coverage_role: supplement_and_discovery
     type: external_api
-    base_url: https://aihot.virxact.com/api/public
+    base_url: https://aihot.news/api/v1
     role: supplement_and_discovery
     fetch_method: public_api
     fallback_method: none

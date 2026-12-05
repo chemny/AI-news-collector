@@ -1,0 +1,27 @@
+# AIHOT v1 local adapter validation (2026-11-16)
+
+The runtime adapter uses https://aihot.news/api/v1. This is a local change only;
+the publishing mirror and GitHub repository are not updated.
+
+- Items: cursor pagination, repeated/missing cursor detection, duplicate IDs suppressed.
+- A configurable `max_pages` (default 100) bounds requests; reaching it with more
+  data raises an explicit incomplete-collection error rather than returning a
+  silently truncated success. Distinct cursor requests are paced at 1.1 seconds.
+- Rolling window selection uses the requested start relative to current UTC time,
+  not merely the requested interval duration. Starts older than 7 days fail clearly.
+  A one-minute margin avoids using 24h at its moving lower edge. The collector
+  still applies exact requested boundaries. This API cannot provide arbitrary
+  historical item backfills; daily reports are a separate data product.
+- Daily reads `report.sections` and `report.flashes`; attribution and original
+  title/link fields are retained and flattened for existing normalization.
+- HTTP transport requests gzip and verifies TLS certificates; certificate failures
+  are no longer retried with verification disabled. HTTP errors propagate.
+- No polling schedule or paid service was added. ETag caching is not implemented
+  in this adapter; do not repeatedly invoke an unchanged query inside 60 seconds.
+- Anonymous read-only access does not grant public/commercial redistribution rights.
+  Check provider authorization before integrating this source into a public product.
+
+Official documentation: https://aihot.news/agent?tab=api#legacy-api-migration
+Schema: https://aihot.news/openapi-v1.json
+
+Tests: `python3 -B -m unittest discover -s tests -v`

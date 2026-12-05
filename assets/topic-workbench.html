@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AIHOT × Jev · 公众号选题台</title>
+  <style>
+    :root { --ink:#17212b; --muted:#617180; --line:#dce3e8; --paper:#f7f9fb; --accent:#0d6b63; --hot:#b84626; --watch:#a76b00; --drop:#777; }
+    * { box-sizing:border-box; } body { margin:0; color:var(--ink); font:15px/1.55 ui-sans-serif,system-ui,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--paper); }
+    header { padding:42px max(24px,calc((100vw - 1200px)/2)); background:#102b2a; color:#f5fbfa; } h1 { margin:0 0 7px; font-size:30px; letter-spacing:-.03em; } header p { margin:0; opacity:.8; }
+    main { max-width:1200px; margin:0 auto; padding:24px; } .toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:18px; }
+    button { border:1px solid var(--line); border-radius:8px; padding:9px 13px; background:white; color:var(--ink); font:inherit; cursor:pointer; } button.active { background:var(--accent); border-color:var(--accent); color:white; } button.primary { background:#102b2a; color:white; border-color:#102b2a; } button:disabled { opacity:.55; cursor:wait; }
+    #status { margin-left:auto; color:var(--muted); font-size:13px; } .notice { border:1px solid #f2d7aa; background:#fff8e8; color:#725000; border-radius:8px; padding:10px 12px; margin-bottom:18px; display:none; }
+    .meta { margin:2px 0 16px; color:var(--muted); font-size:13px; } .news { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:12px; }
+    .card { background:white; border:1px solid var(--line); border-radius:10px; padding:15px; box-shadow:0 2px 6px #102b2a0a; } .card h3 { margin:0 0 8px; font-size:16px; line-height:1.4; } .card p { margin:0 0 10px; color:#475766; font-size:14px; }
+    .tag { display:inline-block; padding:2px 7px; border-radius:99px; background:#eaf2f1; color:var(--accent); font-size:12px; margin-right:5px; } .small { color:var(--muted); font-size:12px; } a { color:var(--accent); }
+    #board { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; } .column { min-height:140px; border-radius:12px; padding:13px; background:#eef3f3; } .column h2 { font-size:16px; margin:0 0 10px; } .column.hot h2 { color:var(--hot); } .column.watch h2 { color:var(--watch); } .column.drop h2 { color:var(--drop); }
+    .decision { border-top:3px solid var(--accent); } .scores { display:flex; gap:8px; flex-wrap:wrap; margin:9px 0; } .score { font-size:12px; padding:3px 6px; background:#edf3f6; border-radius:5px; } .angle { padding:8px 10px; background:#f4f8f7; border-radius:6px; font-size:13px; }
+    @media(max-width:760px) { header { padding:26px 20px; } main { padding:16px; } #status { width:100%; margin-left:0; } #board { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header><h1>AIHOT × Jev · 公众号选题台</h1><p>选时间 → 拉新闻 → 让 Jev 判断哪些值得写成今天的公众号选题。</p></header>
+  <main>
+    <section class="toolbar">
+      <button data-hours="12">过去 12 小时</button><button class="active" data-hours="24">过去 24 小时</button><button data-hours="48">过去 48 小时</button>
+      <button id="fetch" class="primary">拉取 AIHOT 新闻</button><button id="judge">Jev 生成今日选题</button><span id="status">尚未拉取</span>
+    </section>
+    <div id="notice" class="notice"></div>
+    <p id="meta" class="meta">新闻来自 AIHOT 公共 API；Jev Key 仅保存在本机服务端。</p>
+    <section id="news" class="news"></section>
+    <section id="result" hidden><h2>今日公众号选题建议</h2><div id="board"></div></section>
+  </main>
+  <script>
+    let hours = 24, items = [];
+    const $ = s => document.querySelector(s), escape = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const stamp = value => new Date(value).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+    function notice(text) { $('#notice').textContent=text; $('#notice').style.display=text?'block':'none'; }
+    function card(item) { return `<article class="card"><span class="tag">${escape(item.category)}</span><span class="small">热度 ${item.heat}</span><h3>${escape(item.title)}</h3><p>${escape(item.summary || 'AIHOT 未提供摘要。')}</p><div class="small">${escape(item.source)} · ${stamp(item.published_at)}</div>${item.url?`<a href="${escape(item.url)}" target="_blank" rel="noreferrer">查看原文</a>`:''}</article>`; }
+    function renderNews() { $('#news').innerHTML=items.map(card).join(''); $('#meta').textContent=`已拉取 ${items.length} 条，时间窗口：过去 ${hours} 小时。Jev 最多评估热度靠前的 30 条。`; }
+    document.querySelectorAll('[data-hours]').forEach(button => button.onclick=()=>{ hours=Number(button.dataset.hours); document.querySelectorAll('[data-hours]').forEach(b=>b.classList.toggle('active',b===button)); });
+    $('#fetch').onclick=async()=>{ notice(''); $('#fetch').disabled=true; $('#status').textContent='正在拉取…'; try { const response=await fetch(`/api/news?hours=${hours}`); const data=await response.json(); if(!response.ok) throw Error(data.error); items=data.items; renderNews(); $('#status').textContent='拉取完成'; } catch(e) { notice(e.message); $('#status').textContent='拉取失败'; } finally { $('#fetch').disabled=false; } };
+    function decisionCard(row) { const d=row.decision; return `<article class="card decision"><h3>${escape(row.title)}</h3><div class="scores"><span class="score">新闻价值 ${d.newsworthy}</span><span class="score">公众号适配 ${d.wechat_fit}</span><span class="score">风险 ${d.risk}</span></div><p>${escape(d.reason)}</p><div class="angle"><strong>建议角度：</strong>${escape(d.angle)}</div><p class="small">${escape(row.source)} · <a href="${escape(row.url)}" target="_blank" rel="noreferrer">原文</a></p></article>`; }
+    $('#judge').onclick=async()=>{ if(!items.length) return notice('请先拉取新闻。'); notice(''); $('#judge').disabled=true; $('#status').textContent='Jev 正在判断…'; try { const response=await fetch('/api/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})}); const data=await response.json(); if(!response.ok) throw Error(data.error); const labels=[['主推','hot'],['观察','watch'],['排除','drop']]; $('#board').innerHTML=labels.map(([label,klass])=>`<section class="column ${klass}"><h2>${label}（${data.columns[label].length}）</h2>${data.columns[label].map(decisionCard).join('')||'<p class="small">暂无</p>'}</section>`).join(''); $('#result').hidden=false; $('#status').textContent=data.mode==='jev'?'已完成真实 Jev 判断':'演示排序完成'; if(data.mode!=='jev') notice('当前未检测到 Jev Key，展示的是演示排序；设置 AI_GATEWAY_API_KEY 或 TYPESAFE_API_KEY 后，重新判断即可调用 Jev。'); } catch(e) { notice(e.message); $('#status').textContent='判断失败'; } finally { $('#judge').disabled=false; } };
+  </script>
+</body>
+</html>

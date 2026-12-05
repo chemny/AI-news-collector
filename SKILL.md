@@ -2,7 +2,7 @@
 name: AI-news-collector
 description: AI news collector. Daily media information collection skill for self-media workflows. Use this whenever the user wants to collect the past 24 hours of AI/media/news/materials, build a daily briefing source pool, run source collection, normalize third-party skill outputs, store collected items in SQLite, deduplicate same-day and recent-day news, or prepare source cards for topic selection. This skill should trigger for "信息采集", "日报采集", "抓取今天资讯", "过去24小时", "source cards", "采集素材", "更新素材库", "去重新闻", and similar requests.
 metadata:
-  version: "0.2.1"
+  version: "0.2.2"
 ---
 
 # AI news collector
@@ -26,6 +26,23 @@ external curated supplements. Run the source coverage report after collection
 when the user asks whether the owned source network is healthy or complete.
 
 ## Default Workflow
+
+### Content Factory integration
+
+In end-to-end creation, this skill is the information-collection/material-pool
+module of `cmm-content-factory`. Enter through the Factory's
+`scripts/collect_information.py --task-dir <task-dir>`; read its
+`references/information-input.md` for the handoff. The Factory reuses this
+module's scripts, `config/sources.yaml`, source registry, and SQLite database;
+there is no copied collector or second source of truth. Standalone collection
+and briefing commands below remain supported. Collector-only or briefing-only
+requests do not need to enter the full production pipeline.
+
+The handoff supplies collection coverage, the run's daily bucket/time window,
+and database references for planning. It is not topic approval, a completed
+article, or publishing authorization. This module does not create a scheduler.
+
+### Collection steps
 
 1. Read the project config from `config/sources.yaml`.
 2. Create or migrate the SQLite database.
