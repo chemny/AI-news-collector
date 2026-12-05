@@ -1,7 +1,11 @@
+import hashlib
 import json
 import gzip
+import os
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -15,14 +19,67 @@ BASE_URL = "https://aihot.news/api/v1"
 UA = "AI-news-collector/0.2.3"
 
 
+SCHEMA_VERSION = 1
+# Conditional-request cache: AIHOT answers 304 with an empty body when an
+# ETag still matches, so an unchanged page is not downloaded again.
+CACHE_DIR = Path(os.environ.get("AIHOT_HTTP_CACHE_DIR")
+                 or Path(__file__).resolve().parents[2] / "data" / "aihot_http_cache")
+
+
+def _cache_path(url: str) -> Path:
+    return CACHE_DIR / (hashlib.sha256(url.encode("utf-8")).hexdigest()[:32] + ".json")
+
+
+def _read_cache(url: str) -> dict | None:
+    try:
+        entry = json.loads(_cache_path(url).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if isinstance(entry, dict) and entry.get("url") == url and entry.get("etag") and "body" in entry:
+        return entry
+    return None
+
+
+def _write_cache(url: str, etag: str, body: dict) -> None:
+    try:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = _cache_path(url).with_suffix(".tmp")
+        tmp.write_text(json.dumps({"url": url, "etag": etag, "body": body}, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(_cache_path(url))
+    except OSError:
+        pass  # The cache only saves bandwidth; a write failure is not an error.
+
+
+def _check_schema(data: dict) -> dict:
+    version = data.get("schemaVersion") if isinstance(data, dict) else None
+    if version != SCHEMA_VERSION:
+        raise RuntimeError(
+            f"AIHOT schemaVersion {version!r} is not the supported {SCHEMA_VERSION}; "
+            "update the adapter before trusting this response")
+    return data
+
+
 def _get_json(url: str) -> dict:
     # Fail closed on TLS errors; never disable certificate verification.
-    req = Request(url, headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
-    with urlopen(req, timeout=30) as response:
-        payload = response.read()
-        if response.headers.get("Content-Encoding") == "gzip":
-            payload = gzip.decompress(payload)
-        return json.loads(payload.decode("utf-8"))
+    headers = {"User-Agent": UA, "Accept-Encoding": "gzip"}
+    cached = _read_cache(url)
+    if cached:
+        headers["If-None-Match"] = cached["etag"]
+    req = Request(url, headers=headers)
+    try:
+        with urlopen(req, timeout=30) as response:
+            payload = response.read()
+            if response.headers.get("Content-Encoding") == "gzip":
+                payload = gzip.decompress(payload)
+            data = _check_schema(json.loads(payload.decode("utf-8")))
+            etag = response.headers.get("ETag")
+    except HTTPError as exc:
+        if exc.code == 304 and cached:
+            return _check_schema(cached["body"])
+        raise
+    if etag:
+        _write_cache(url, etag, data)
+    return data
 
 
 def _utcnow():
@@ -66,6 +123,25 @@ def _normalize_item(item: dict) -> dict:
         item["external_score_provider"] = "aihot"
     if item.get("selected") is not None:
         item["external_selected"] = item["selected"]
+    # AIHOT's 0-100 score and editorial pick feed the collector rank, so the
+    # "all" stream carries the selected signal without a second request.
+    if item.get("platform_engagement_percentile") is None:
+        try:
+            percentile = float(item.get("score")) / 100
+        except (TypeError, ValueError):
+            percentile = None
+        if percentile is not None:
+            if item.get("selected") is True:
+                percentile += 0.1
+            item["platform_engagement_percentile"] = round(max(0.0, min(percentile, 1.0)), 4)
+    if item.get("platform_engagement_percentile") is not None:
+        raw_engagement = dict(item.get("engagement_raw") or {})
+        raw_engagement.update({"provider_percentile": item["platform_engagement_percentile"],
+                               "aihot_score": item.get("score"), "aihot_selected": item.get("selected")})
+        item["engagement_raw"] = raw_engagement
+    if item.get("selected") is True:
+        tags = list(item.get("source_tags") or [])
+        item["source_tags"] = tags + ["AIHOT 精选"]
     return item
 
 

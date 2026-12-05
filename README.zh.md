@@ -174,7 +174,7 @@ project:
 
 | 来源 | 角色 |
 |---|---|
-| `aihot_selected` | 外部精选信号，用于发现和补充。 |
+| `aihot_selected` | 外部精选信号。默认关闭：`aihot_all` 已带精选标记和分数。 |
 | `news_aggregator` | 本地可控 RSS/Web 来源采集。 |
 | `x_builders` | 通过公开 RSS/Nitter 风格端点监控 X builder。 |
 

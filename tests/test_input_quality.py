@@ -89,3 +89,52 @@ class CandidateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AihotHttpTests(unittest.TestCase):
+    """Conditional requests, schema check and the score/selected signal."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        patcher = mock.patch.object(aihot, "CACHE_DIR", Path(self.tmp.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def response(self, body, etag='W/"1"'):
+        import io, json
+        resp = mock.MagicMock()
+        resp.__enter__.return_value = resp
+        resp.read.return_value = json.dumps(body).encode()
+        resp.headers = {"ETag": etag}
+        return resp
+
+    def test_unchanged_page_is_served_from_cache_on_304(self):
+        from urllib.error import HTTPError
+        body = {"schemaVersion": 1, "items": [], "page": {"hasMore": False}}
+        with mock.patch.object(aihot, "urlopen", return_value=self.response(body)) as first:
+            self.assertEqual(body, aihot._get_json("https://aihot.news/api/v1/items?a=1"))
+        self.assertNotIn("If-none-match", first.call_args[0][0].headers)
+        not_modified = HTTPError("u", 304, "Not Modified", {}, None)
+        with mock.patch.object(aihot, "urlopen", side_effect=not_modified) as second:
+            self.assertEqual(body, aihot._get_json("https://aihot.news/api/v1/items?a=1"))
+        self.assertEqual('W/"1"', second.call_args[0][0].headers["If-none-match"])
+
+    def test_unknown_schema_version_is_rejected(self):
+        with mock.patch.object(aihot, "urlopen", return_value=self.response({"schemaVersion": 2, "items": []})):
+            with self.assertRaises(RuntimeError):
+                aihot._get_json("https://aihot.news/api/v1/items?b=1")
+
+    def test_score_and_pick_become_rank_signal(self):
+        picked = aihot._normalize_item({"id": "a", "score": 80, "selected": True, "links": {"original": "https://e/a"}})
+        plain = aihot._normalize_item({"id": "b", "score": 80, "selected": False, "links": {"original": "https://e/b"}})
+        self.assertEqual(0.9, picked["platform_engagement_percentile"])
+        self.assertEqual(0.8, plain["platform_engagement_percentile"])
+        self.assertIn("AIHOT 精选", picked["source_tags"])
+        self.assertEqual(0.9, picked["engagement_raw"]["provider_percentile"])
+
+    def test_rank_recalculation_keeps_provider_percentile(self):
+        import collect
+        self.assertEqual(0.9, collect._provider_percentile({"engagement_raw_json": '{"provider_percentile": 0.9}'}))
+        self.assertIsNone(collect._provider_percentile({"engagement_raw_json": '{}'}))

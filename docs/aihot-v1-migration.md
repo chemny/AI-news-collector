@@ -20,8 +20,14 @@ AIHOT allows at most 150 requests per IP per hour across API, feeds and articles
   title/link fields are retained and flattened for existing normalization.
 - HTTP transport requests gzip and verifies TLS certificates; certificate failures
   are no longer retried with verification disabled. HTTP errors propagate.
-- No polling schedule or paid service was added. ETag caching is not implemented
-  in this adapter; do not repeatedly invoke an unchanged query inside 60 seconds.
+- No polling schedule or paid service was added. Each response's ETag is cached
+  under `data/aihot_http_cache/` (override with `AIHOT_HTTP_CACHE_DIR`); the next
+  request sends `If-None-Match`, and a 304 reuses the cached page.
+- Responses must carry `schemaVersion: 1`; any other version fails the source
+  instead of being parsed silently.
+- `aihot_all` already returns picks with `selected` and a 0-100 `score`; both feed
+  `platform_engagement_percentile` (score/100, +0.1 for picks) and the tag
+  `AIHOT 精选`, so `aihot_selected` is disabled by default to avoid a duplicate fetch.
 - Anonymous read-only access does not grant public/commercial redistribution rights.
   Check provider authorization before integrating this source into a public product.
 

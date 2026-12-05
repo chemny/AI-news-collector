@@ -18,7 +18,9 @@ localization:
 
 sources:
   aihot_selected:
-    enabled: true
+    # Off by default: aihot_all returns the same items with a `selected` flag
+    # and score, which now feed ranking. Enable only to fetch picks alone.
+    enabled: false
     adapter: aihot
     schedule: workflow_triggered
     mode: selected

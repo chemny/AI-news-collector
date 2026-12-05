@@ -184,7 +184,7 @@ Recommended source roles:
 
 | Source | Role |
 |---|---|
-| `aihot_selected` | External curated signal. Useful for discovery and coverage checks. |
+| `aihot_selected` | External curated signal. Off by default: `aihot_all` already carries the pick flag and score. |
 | `news_aggregator` | Local owned/candidate web and RSS source collector. |
 | `x_builders` | X builder monitoring through public RSS/Nitter-style endpoints. |
 

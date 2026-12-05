@@ -813,7 +813,7 @@ def update_collector_scores(conn, daily_bucket: str, window_start=None, window_e
     rows = conn.execute(
         """
         SELECT
-          item_uid, platform, engagement_score, engagement_velocity_score,
+          item_uid, platform, engagement_score, engagement_velocity_score, engagement_raw_json,
           source_priority, source_reliability, freshness_score, published_at, collected_at,
           like_count, comment_count, repost_count, favorite_count, view_count, quote_count, reply_count
         FROM source_items
@@ -834,7 +834,12 @@ def update_collector_scores(conn, daily_bucket: str, window_start=None, window_e
         sorted_scores = sorted(scores)
         denominator = max(len(sorted_scores) - 1, 1)
         for row in platform_rows:
-            if all_zero or not _has_engagement_metrics(row):
+            provider_percentile = _provider_percentile(row)
+            if provider_percentile is not None and not _has_engagement_metrics(row):
+                # Curated feeds (AIHOT) rank by their own 0-1 score instead of
+                # social counts they do not have.
+                percentile = provider_percentile
+            elif all_zero or not _has_engagement_metrics(row):
                 percentile = 0.5
             else:
                 score = float(row["engagement_score"] or 0)
@@ -875,6 +880,15 @@ def _row_in_window(published_at: str, window_start, window_end) -> bool:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=window_end.tzinfo)
     return window_start <= parsed.astimezone(window_end.tzinfo) <= window_end
+
+
+def _provider_percentile(row) -> float | None:
+    try:
+        raw = json.loads(row["engagement_raw_json"] or "{}")
+        value = raw.get("provider_percentile") if isinstance(raw, dict) else None
+        return None if value is None else max(0.0, min(float(value), 1.0))
+    except (TypeError, ValueError, IndexError, KeyError):
+        return None
 
 
 def _has_engagement_metrics(row) -> bool:
